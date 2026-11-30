@@ -2,13 +2,17 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::appapi::{parse_chapter_xhtml, AppApi};
-use crate::util::{chapter_cache_dir, R};
+use crate::offline;
+use crate::util::{chapter_cache_dir, str_of, R};
 
 /// 一次请求顺带取后面几章（接口单次最多 30 章）
 const PREFETCH: usize = 4;
@@ -21,6 +25,42 @@ pub struct ChapterData {
     pub content: String,
     #[serde(rename = "paraIdx")]
     pub para_idx: Vec<i64>,
+    /// 漫画章节按顺序的图片；小说为空，旧缓存里没有这个字段
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ComicImage>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ComicImage {
+    pub url: String,
+    pub width: i64,
+    pub height: i64,
+}
+
+/// 漫画章节的正文是一份图片清单 JSON：App 接口给 picInfos，网页给 skeleton（顺序）加 materials。
+/// 两边的签名地址都指向加密过的图片，而且几天后过期；按 md5 取 novel-pic 原图是明文、不过期，缓存里存它
+pub fn comic_images(text: &str) -> Option<Vec<ComicImage>> {
+    if !text.trim_start().starts_with('{') {
+        return None;
+    }
+    let v: Value = serde_json::from_str(text).ok()?;
+    let image = |d: &Value| {
+        let md5 = str_of(&d["md5"]);
+        (!md5.is_empty()).then(|| ComicImage {
+            url: format!("https://p3-novel.byteimg.com/origin/novel-pic/{md5}"),
+            width: d["width"].as_i64().unwrap_or(0),
+            height: d["height"].as_i64().unwrap_or(0),
+        })
+    };
+    let list: Vec<ComicImage> = match v["picInfos"].as_array() {
+        Some(a) => a.iter().filter_map(image).collect(),
+        None => v["skeleton"]["data"]
+            .as_array()?
+            .iter()
+            .filter_map(|s| image(&v["materials"][str_of(&s["elementInfo"])]["data"]))
+            .collect(),
+    };
+    (!list.is_empty()).then_some(list)
 }
 
 type Outcome = Option<Result<ChapterData, String>>;
@@ -35,6 +75,18 @@ struct Cache {
 }
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+/// 取正文的通道：阅读页和离线下载排一条队，接口的 6 秒间隔只认最后一次请求，两边同时发会挤在一起
+static LANE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// 正在排队或正在取的阅读请求数；有它在，离线下载先让路
+static READERS: AtomicUsize = AtomicUsize::new(0);
+
+async fn reader_lane() -> tokio::sync::MutexGuard<'static, ()> {
+    READERS.fetch_add(1, Ordering::SeqCst);
+    let g = LANE.lock().await;
+    READERS.fetch_sub(1, Ordering::SeqCst);
+    g
+}
 
 fn with<T>(f: impl FnOnce(&mut Cache) -> T) -> T {
     f(CACHE.lock().unwrap().get_or_insert_with(Cache::default))
@@ -55,12 +107,18 @@ fn remember(c: &mut Cache, id: &str, data: ChapterData) {
     }
 }
 
+/// 只读磁盘缓存，不进内存（离线下载搬运用）
+pub fn peek_cache(id: &str) -> Option<ChapterData> {
+    serde_json::from_str(&std::fs::read_to_string(file(id)).ok()?).ok()
+}
+
+/// 内存 → 离线下载 → 磁盘缓存：下过的书断网也能读
 fn read_cached(id: &str) -> Option<ChapterData> {
     if let Some(hit) = with(|c| c.mem.get(id).cloned()) {
         with(|c| remember(c, id, hit.clone()));
         return Some(hit);
     }
-    let data: ChapterData = serde_json::from_str(&std::fs::read_to_string(file(id)).ok()?).ok()?;
+    let data = offline::read(id).or_else(|| peek_cache(id))?;
     with(|c| remember(c, id, data.clone()));
     Some(data)
 }
@@ -77,12 +135,15 @@ fn write_cached(id: &str, data: &ChapterData) {
     }
 }
 
-fn to_data(xhtml: &str) -> Option<ChapterData> {
-    let ch = parse_chapter_xhtml(xhtml);
+fn to_data(text: &str) -> Option<ChapterData> {
+    if let Some(images) = comic_images(text) {
+        return Some(ChapterData { content: String::new(), para_idx: vec![], images });
+    }
+    let ch = parse_chapter_xhtml(text);
     if ch.paragraphs.is_empty() {
         None
     } else {
-        Some(ChapterData { content: ch.paragraphs.join("\n"), para_idx: ch.para_idx })
+        Some(ChapterData { content: ch.paragraphs.join("\n"), para_idx: ch.para_idx, images: vec![] })
     }
 }
 
@@ -125,7 +186,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
             book_id = bid;
             if let Some(i) = ids.iter().position(|x| *x == id) {
                 for next in ids.iter().skip(i + 1).take(PREFETCH) {
-                    if !c.mem.contains_key(next) && !c.inflight.contains_key(next) && !file(next).exists() {
+                    if !c.mem.contains_key(next) && !c.inflight.contains_key(next) && !file(next).exists() && !offline::has(next) {
                         batch.push(next.clone());
                     }
                 }
@@ -150,6 +211,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
     };
 
     tauri::async_runtime::spawn(async move {
+        let lane = reader_lane().await;
         // 当前章单独先取、取到就返回：一次连后面几章一起请求，服务端耗时随章数明显增长
         // （实测同一本书 1 章 1~7s，5 章 6~24s），用户会白等预取的那几章
         let mut senders = senders;
@@ -167,17 +229,16 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
         };
         with(|c| c.inflight.remove(&id));
         let _ = current_tx.send(Some(current.clone()));
+        drop(lane);
 
-        // 后面几章在后台取，只试一轮，拿不到（如未购买）不影响当前章
+        // 后面几章在后台取，和离线下载一样给阅读请求让路；拿不到（如未购买）不影响当前章
         let mut out: HashMap<String, ChapterData> = HashMap::new();
         if current.is_ok() && !senders.is_empty() {
             let rest: Vec<String> = senders.iter().map(|(k, _)| k.clone()).collect();
-            if let Ok(got) = api.fetch_chapters(&rest, &book_id, 1).await {
-                for (k, xhtml) in got {
-                    if let Some(data) = to_data(&xhtml) {
-                        write_cached(&k, &data);
-                        out.insert(k, data);
-                    }
+            if let Ok(got) = fetch_background(&api, &rest, &book_id).await {
+                for (k, data) in got {
+                    write_cached(&k, &data);
+                    out.insert(k, data);
                 }
             }
         }
@@ -195,7 +256,24 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
     wait(rx).await
 }
 
-/// 启动时清理：超出上限就删最旧的
+/// 后台取一批（预取、离线下载）：阅读页有请求在排队就先让它，一批取完再看一眼，所以阅读最多等一批
+pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<HashMap<String, ChapterData>> {
+    let _lane = loop {
+        while READERS.load(Ordering::SeqCst) > 0 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        let g = LANE.lock().await;
+        if READERS.load(Ordering::SeqCst) == 0 {
+            break g;
+        }
+    };
+    // 只取一轮：拿不到的多半是没买的付费章，重试也是白等
+    let got = api.fetch_chapters(ids, book_id, 1).await?;
+    Ok(got.into_iter().filter_map(|(k, x)| to_data(&x).map(|d| (k, d))).collect())
+}
+
+/// 启动时清理：超出上限就删最旧的。只扫 cache/chapters 这一层的文件，
+/// 离线下载的正文在 data/offline/<书 id>/chapters/ 下，不在这里，所以永远不会被删
 pub fn prune() {
     let Ok(rd) = std::fs::read_dir(chapter_cache_dir()) else { return };
     let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd

@@ -9,6 +9,25 @@ export interface Book {
   wordCount: number;
   status: '连载中' | '已完结';
   latestChapter: string;
+  /** App 榜单里带的「xx 人在读」原始数，网页接口没有这个字段 */
+  readCount?: number;
+}
+
+/** 首页榜单目录项（tab 用，不含书） */
+export interface RankBoardMeta {
+  id: string;
+  name: string;
+  desc: string;
+}
+
+/** 一个榜单的书 */
+export interface RankBoardResult {
+  id: string;
+  name: string;
+  desc: string;
+  books: Book[];
+  total: number;
+  hasMore: boolean;
 }
 
 /** 章节信息 */
@@ -67,6 +86,8 @@ export interface ReaderSettings {
   fontSize: number;
   lineHeight: number;
   pageWidth: number;
+  /** 漫画版心宽度（px），0 表示适应屏高：按 9:16 的条漫比例让一格正好占满一屏 */
+  comicWidth: number;
   theme: ReaderThemeId;
   fontFamily: ReaderFontId;
   readingMode: ReadingMode;
@@ -91,11 +112,19 @@ export interface QrcodeStatus {
   message?: string;
 }
 
-/** 章节正文；paraIdx 与 content 按行一一对应，是段评用的段落序号 */
+/** 漫画的一格图片；宽高用来在图片到达前占好位置，分页和恢复位置不会跳 */
+export interface ComicImage {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** 章节正文；paraIdx 与 content 按行一一对应，是段评用的段落序号。漫画章节没有文字，只有 images */
 export interface ChapterContent {
   content: string;
   fontCss: string;
   paraIdx?: number[];
+  images?: ComicImage[];
 }
 
 /** 听书音色：AI 朗读的 key 是音色 id，真人主播的 key 是 abook:有声书 id */
@@ -155,6 +184,26 @@ export interface ReplyPage {
   replies: ParaComment[];
   cursor: string;
   hasMore: boolean;
+}
+
+/** 一本书的离线下载状态 */
+export interface OfflineItem {
+  bookId: string;
+  title: string;
+  author: string;
+  cover: string;
+  /** paused 也包括上次没下完就退出了的 */
+  state: 'downloading' | 'paused' | 'done' | 'error';
+  /** 要下的章节数 */
+  total: number;
+  /** 已存到本地的章节数 */
+  done: number;
+  /** 取不到正文的章数（多半是没买的付费章） */
+  failed: number;
+  /** 0~100，按 done / total 算 */
+  percent: number;
+  error: string;
+  updatedAt: number;
 }
 
 /** 摸鱼窗口的位置大小和外观；opacity 是底色不透明度 0~0.6，color 是文字颜色 */

@@ -1,6 +1,6 @@
 import { MinusOutlined, PlusOutlined } from '@ant-design/icons';
 import { useReader } from '@/stores/reader';
-import { FONT_SIZE, FONTS, INDENTS, LINE_HEIGHTS, PARA_SPACINGS, PAGE_WIDTHS, READING_MODES, THEMES } from './options';
+import { COMIC_WIDTHS, FONT_SIZE, FONTS, INDENTS, LINE_HEIGHTS, PARA_SPACINGS, PAGE_WIDTHS, READING_MODES, THEMES } from './options';
 
 function Seg<T extends string | number>({ options, value, onChange }: {
   options: { value: T; label: string }[];
@@ -18,13 +18,14 @@ function Seg<T extends string | number>({ options, value, onChange }: {
   );
 }
 
-/** 「Aa」浮层：翻页方式、字号、行高、段距、缩进、宽度、字体、主题，改动立即生效 */
-export default function SettingsPanel() {
+/** 「Aa」浮层：翻页方式、字号、行高、段距、缩进、宽度、字体、主题，改动立即生效。漫画固定夜间配色，只有宽度有用 */
+export default function SettingsPanel({ comic = false }: { comic?: boolean }) {
   const { settings, updateSettings } = useReader();
   const { fontSize } = settings;
 
   return (
     <div className="reader-settings">
+      {!comic && (<>
       <div className="rs-row">
         <span className="rs-label">翻页</span>
         <Seg options={READING_MODES} value={settings.readingMode} onChange={(readingMode) => updateSettings({ readingMode })} />
@@ -57,29 +58,38 @@ export default function SettingsPanel() {
           onChange={(v) => updateSettings({ indent: v === 'on' })}
         />
       </div>
+      </>)}
       <div className="rs-row">
         <span className="rs-label">宽度</span>
-        <Seg options={PAGE_WIDTHS} value={settings.pageWidth} onChange={(pageWidth) => updateSettings({ pageWidth })} />
+        {comic ? (
+          <Seg options={COMIC_WIDTHS} value={settings.comicWidth} onChange={(comicWidth) => updateSettings({ comicWidth })} />
+        ) : (
+          <Seg options={PAGE_WIDTHS} value={settings.pageWidth} onChange={(pageWidth) => updateSettings({ pageWidth })} />
+        )}
       </div>
-      <div className="rs-row">
-        <span className="rs-label">字体</span>
-        <Seg options={FONTS} value={settings.fontFamily} onChange={(fontFamily) => updateSettings({ fontFamily })} />
-      </div>
-      <div className="rs-row">
-        <span className="rs-label">主题</span>
-        <div className="rs-themes">
-          {THEMES.map((t) => (
-            <button
-              key={t.value}
-              className={`rs-theme${t.value === settings.theme ? ' active' : ''}`}
-              onClick={() => updateSettings({ theme: t.value })}
-            >
-              <span className="rs-swatch" style={{ background: t.swatch }} />
-              <span className="rs-theme-name">{t.label}</span>
-            </button>
-          ))}
+      {!comic && (
+        <div className="rs-row">
+          <span className="rs-label">字体</span>
+          <Seg options={FONTS} value={settings.fontFamily} onChange={(fontFamily) => updateSettings({ fontFamily })} />
         </div>
-      </div>
+      )}
+      {!comic && (
+        <div className="rs-row">
+          <span className="rs-label">主题</span>
+          <div className="rs-themes">
+            {THEMES.map((t) => (
+              <button
+                key={t.value}
+                className={`rs-theme${t.value === settings.theme ? ' active' : ''}`}
+                onClick={() => updateSettings({ theme: t.value })}
+              >
+                <span className="rs-swatch" style={{ background: t.swatch }} />
+                <span className="rs-theme-name">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

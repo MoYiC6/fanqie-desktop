@@ -877,6 +877,57 @@ body {
   pointer-events: none;
 }
 
+.detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.detail-back:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.detail-skeleton {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 32px;
+  animation: skeleton-fade 1.4s ease-in-out infinite;
+}
+
+.detail-skeleton .skeleton-cover {
+  width: 180px;
+  flex-shrink: 0;
+}
+
+.detail-skeleton-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.detail-skeleton-info .skeleton-line {
+  margin-top: 0;
+}
+
+.skeleton-line.big {
+  height: 20px;
+  width: 60%;
+}
+
 .detail-header {
   display: flex;
   gap: 24px;
@@ -988,10 +1039,6 @@ body {
   margin-left: auto;
 }
 
-.discover-section + .discover-section {
-  margin-top: 32px;
-}
-
 .category-tabs {
   display: flex;
   gap: 8px;
@@ -1018,6 +1065,206 @@ body {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: transparent;
+}
+
+/* ---------- 发现好书（榜单首页，移植自 Linmord 的 fork） ---------- */
+.rank-hero {
+  margin-bottom: 18px;
+}
+
+.rank-title {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+.rank-sub {
+  margin-top: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  opacity: 0.85;
+  min-height: 20px;
+}
+
+.rank-tabs {
+  display: flex;
+  gap: 26px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rank-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.rank-tab {
+  position: relative;
+  flex: none;
+  padding: 0 1px 11px;
+  border: 0;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.rank-tab:hover {
+  color: var(--text-primary);
+}
+
+.rank-tab.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* 下划线从中间展开，标示当前榜 */
+.rank-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.18s ease;
+}
+
+.rank-tab.active::after {
+  transform: scaleX(1);
+}
+
+.rank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 26px 20px;
+}
+
+.rank-item {
+  cursor: pointer;
+  min-width: 0;
+}
+
+.rank-cover {
+  position: relative;
+  aspect-ratio: 3/4;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10), 0 8px 20px -10px rgba(0, 0, 0, 0.35);
+}
+
+.rank-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.rank-item:hover .rank-cover img {
+  transform: scale(1.045);
+}
+
+/* 封面左上角的排名角标，前三名用强调色 */
+.rank-no {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.94);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.rank-no.hot {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+.rank-name {
+  margin-top: 11px;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text-primary);
+  /* 书名最多两行，两行高度固定，保证同一行卡片的作者行对齐 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: calc(14px * 1.45 * 2);
+}
+
+.rank-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.rank-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-dot {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.board-fade {
+  animation: board-fade-in 0.3s ease both;
+}
+
+@keyframes board-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.rank-item.skeleton-item {
+  cursor: default;
+  animation: skeleton-fade 1.4s ease-in-out infinite;
+}
+
+.rank-item.skeleton-item .skeleton-cover {
+  border-radius: 10px;
 }
 
 .bookshelf-card {
@@ -1315,6 +1562,112 @@ body {
   cursor: default;
 }
 
+/* 书架页的选项卡：跟分类标签同一套观感，数量以角标跟在名字后面 */
+.shelf-tabs {
+  margin: 14px 0 18px;
+}
+
+.tab-count {
+  margin-left: 6px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+/* 历史里只点开过封面、没读正文的书 */
+.bookshelf-progress.cover-only {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+/* ---------- 历史同步横幅 ---------- */
+.sync-banner {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+
+.sync-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: sync-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes sync-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.sync-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-track {
+  margin-top: 9px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.sync-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.18s linear;
+}
+
+.sync-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ---------- 骨架卡片 ---------- */
+.skeleton-card {
+  cursor: default;
+  animation: skeleton-fade 1.4s ease-in-out infinite;
+}
+
+.skeleton-card:hover {
+  transform: none;
+}
+
+.skeleton-cover {
+  width: 100%;
+  aspect-ratio: 3/4;
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.skeleton-line {
+  height: 12px;
+  margin-top: 10px;
+  border-radius: 6px;
+  background: var(--bg-card);
+}
+
+.skeleton-line.short {
+  width: 55%;
+}
+
+@keyframes skeleton-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
 .vip-badge {
   flex-shrink: 0;
   padding: 1px 6px;
@@ -1324,6 +1677,38 @@ body {
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;
+}
+
+/* 漫画：图片铺满正文宽度，上下相接；图片到达前按宽高比留出浅色占位 */
+.reader-comic {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  user-select: none;
+  background: var(--hover-bg);
+}
+
+/* 漫画整页用夜间配色，正文区再压暗一档：竖长的条漫在横屏窗口里两边必然留空，深色让留白退到背景里，画面更集中 */
+.reader-body.comic {
+  background: #1A1918;
+}
+
+/* 漫画版心不留左右内边距，图片贴边；章标题缩成居中的小字，不打断连续的画面 */
+.reader-text.comic {
+  padding: 72px 0 120px;
+}
+
+.reader-text.comic .reader-chapter-title {
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.reader-text.comic .reader-seg + .reader-seg {
+  margin-top: 48px;
 }
 
 /* 段评 */
@@ -1824,4 +2209,112 @@ html.moyu-window body {
 .moyu-resize.hidden {
   opacity: 0;
   pointer-events: none;
+}
+
+/* ---------- 离线下载 ---------- */
+.detail-actions {
+  flex-wrap: wrap;
+}
+
+.offline-progress,
+.offline-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.offline-bar {
+  display: inline-block;
+  width: 64px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.offline-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.offline-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.offline-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.offline-hint.error {
+  color: #f5222d;
+}
+
+.offline-summary {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 卡片右上角的离线角标；书架卡片悬停时让位给删除按钮 */
+.book-card {
+  position: relative;
+}
+
+.offline-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  padding: 2px 6px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.offline-badge.downloading {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.bookshelf-card:hover .offline-badge {
+  display: none;
+}
+
+.offline-cover {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: linear-gradient(160deg, var(--hover-bg), var(--border));
+  color: var(--text-secondary);
+  font-family: var(--font-serif);
+  font-size: 30px;
+}
+
+.offline-track {
+  width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.offline-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.3s;
 }

@@ -6,6 +6,14 @@ interface NativeAPI {
   bookDetail(bookId: string): Promise<import('./types').Book | null>;
   chapters(bookId: string): Promise<import('./types').Chapter[]>;
   chapterContent(itemId: string): Promise<import('./types').ChapterContent>;
+  /** 开始或继续离线下载整本书，后台进行，立刻返回当前状态 */
+  offlineStart(bookId: string): Promise<import('./types').OfflineItem>;
+  offlinePause(bookId: string): Promise<import('./types').OfflineItem | null>;
+  /** 删除这本书的离线文件 */
+  offlineDelete(bookId: string): Promise<void>;
+  /** 没下载过返回 null */
+  offlineStatus(bookId: string): Promise<import('./types').OfflineItem | null>;
+  offlineList(): Promise<import('./types').OfflineItem[]>;
   commentStats(itemId: string): Promise<Record<string, number>>;
   commentList(itemId: string, bookId: string, paraIndex: number, cursor?: string, sort?: number): Promise<import('./types').CommentPage>;
   commentReplies(commentId: string, cursor?: string): Promise<import('./types').ReplyPage>;
@@ -19,7 +27,8 @@ interface NativeAPI {
   audioNarration(bookId: string, itemId: string, abookId: string): Promise<import('./types').AudioNarration>;
   categories(): Promise<{ id: string; name: string; children: { id: string; name: string }[] }[]>;
   ranking(rankId?: string, page?: number): Promise<import('./types').SearchResult>;
-  recommend(): Promise<{ title: string; books: import('./types').Book[] }[]>;
+  rankBoards(): Promise<import('./types').RankBoardMeta[]>;
+  rankBoard(id: string): Promise<import('./types').RankBoardResult>;
 
   getBookshelf(): Promise<import('./types').BookshelfItem[]>;
   addToBookshelf(item: import('./types').BookshelfItem): Promise<import('./types').BookshelfItem[]>;
@@ -35,6 +44,8 @@ interface NativeAPI {
   getUser(): Promise<import('./types').FanqieUser | null>;
   logout(): Promise<void>;
   getCloudShelf(): Promise<import('./types').BookshelfItem[]>;
+  /** 番茄账号的阅读历史（含没加入书架、只点开过封面的书），按阅读时间倒序；lastReadChapterId 为空即书封页 */
+  getReadHistory(): Promise<import('./types').BookshelfItem[]>;
   addToCloudShelf(bookId: string): Promise<void>;
   removeFromCloudShelf(bookId: string): Promise<void>;
   updateCloudProgress(bookId: string, itemId: string, index: number, progress: number): Promise<void>;

@@ -327,15 +327,74 @@ pub async fn get_cloud_shelf() -> R<Value> {
     check_code(&info, "获取书架")?;
     let d = &info["data"];
     let list = if d.is_array() { d } else { &d["book_shelf_info"] };
-    let shelf: Vec<Value> = list
+    let now = chrono::Utc::now().timestamp_millis() as f64;
+    let entries: Vec<Entry> = list
         .as_array()
         .map(|a| a.as_slice())
         .unwrap_or(&[])
         .iter()
         .filter(|b| truthy(&b["book_id"]) && (if b["book_type"].is_null() { "0".to_string() } else { str_of(&b["book_type"]) }) == "0")
-        .cloned()
+        .map(|b| {
+            let added = num(&b["add_shelf_time"]) * 1000.0;
+            Entry { id: str_of(&b["book_id"]), added_ms: if added > 0.0 { added } else { now }, read_ms: 0.0, raw: Value::Null }
+        })
         .collect();
-    if shelf.is_empty() {
+    build_items(entries).await
+}
+
+/// 阅读历史：番茄 App「历史」那一栏的接口，网页登录的 Cookie 直接能用（不必走 App 签名），
+/// 含没加入书架、只点开过封面的书，按阅读时间倒序。历史条目本身不带章节，读到哪章取自云端进度，
+/// 而进度接口只给最近十几本；取不到的 lastReadChapterId 为空，前端据此显示为「书封页」。
+pub async fn get_read_history() -> R<Value> {
+    ensure_login()?;
+    let mut entries: Vec<Entry> = vec![];
+    let mut seen = std::collections::HashSet::new();
+    let mut offset = 0u64;
+    // limit=0 让服务端决定条数（实测一次给全，100 多本一页）；has_more 时按 next_offset 续翻，限 20 页防死循环
+    for page in 0..20 {
+        let json = request_json(
+            &format!("{BASE}/reading/bookapi/read_history/list/v:version/?{SHELF_PARAMS}&book_type=0&limit=0&offset={offset}&is_first_load={}&last_min_read_timestamp_ms=0&full_field=true&query_soft_deleted=false", page == 0),
+            Opts::default(),
+        )
+        .await?;
+        check_code(&json, "获取阅读历史")?;
+        let d = &json["data"];
+        let list = d["data_list"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
+        for h in list {
+            if truthy(&h["is_delete"]) || (!h["book_type"].is_null() && str_of(&h["book_type"]) != "0") {
+                continue;
+            }
+            // book_id 是超过 2^53 的裸数字，优先用字符串字段
+            let id = if truthy(&h["book_id_str"]) { str_of(&h["book_id_str"]) } else { str_of(&h["book_id"]) };
+            if id.is_empty() || !seen.insert(id.clone()) {
+                continue;
+            }
+            let t = num(&h["read_timestamp_ms"]);
+            entries.push(Entry { id, added_ms: t, read_ms: t, raw: h.clone() });
+        }
+        let next = num(&d["next_offset"]) as u64;
+        if list.is_empty() || !truthy(&d["has_more"]) || next <= offset {
+            break;
+        }
+        offset = next;
+    }
+    entries.sort_by(|a, b| b.read_ms.total_cmp(&a.read_ms));
+    build_items(entries).await
+}
+
+/// 书架 / 历史里的一本书：raw 是列表接口的原始条目，详情缺失时拿它的书名封面兜底
+struct Entry {
+    id: String,
+    added_ms: f64,
+    /// 0 表示以云端进度的阅读时间为准
+    read_ms: f64,
+    raw: Value,
+}
+
+/// 附上云端阅读进度，再用 multidetail 补书名、封面与章节名
+/// 返回 [{ book, lastReadChapterId, lastReadChapterTitle, progress, addedAt, updatedAt }]
+async fn build_items(entries: Vec<Entry>) -> R<Value> {
+    if entries.is_empty() {
         return Ok(json!([]));
     }
 
@@ -350,13 +409,12 @@ pub async fn get_cloud_shelf() -> R<Value> {
 
     let mut details: BTreeMap<String, Value> = BTreeMap::new();
     // multidetail 一次最多取 50 本
-    for chunk in shelf.chunks(50) {
+    for chunk in entries.chunks(50) {
         let books: Vec<Value> = chunk
             .iter()
-            .map(|b| {
-                let id = str_of(&b["book_id"]);
-                let item_id = progress_map.get(&id).map(|p| str_of(&p["item_id"])).filter(|s| !s.is_empty()).unwrap_or_else(|| "0".into());
-                json!({ "book_id": id, "item_id": item_id })
+            .map(|e| {
+                let item_id = progress_map.get(&e.id).map(|p| str_of(&p["item_id"])).filter(|s| !s.is_empty()).unwrap_or_else(|| "0".into());
+                json!({ "book_id": e.id, "item_id": item_id })
             })
             .collect();
         let json = request_json(
@@ -369,17 +427,14 @@ pub async fn get_cloud_shelf() -> R<Value> {
         }
     }
 
-    let now = chrono::Utc::now().timestamp_millis() as f64;
-    let out: Vec<Value> = shelf
+    let out: Vec<Value> = entries
         .iter()
-        .map(|s| {
-            let id = str_of(&s["book_id"]);
-            let item = details.get(&id).cloned().unwrap_or(Value::Null);
-            let progress = progress_map.get(&id).cloned().unwrap_or(Value::Null);
-            let added = num(&s["add_shelf_time"]) * 1000.0;
-            let added_ms = if added > 0.0 { added } else { now };
+        .map(|e| {
+            let id = &e.id;
+            let item = details.get(id).cloned().unwrap_or(Value::Null);
+            let progress = progress_map.get(id).cloned().unwrap_or(Value::Null);
             let read = num(&progress["read_timestamp"]) * 1000.0;
-            let read_ms = if read > 0.0 { read } else { added_ms };
+            let read_ms = if e.read_ms > 0.0 { e.read_ms } else if read > 0.0 { read } else { e.added_ms };
             let item_id = if truthy(&progress["item_id"]) && str_of(&progress["item_id"]) != "0" { str_of(&progress["item_id"]) } else { String::new() };
             let read_progress = num(&progress["read_progress"]);
             // 服务端进度是万分比，本地统一用 0~1
@@ -388,9 +443,9 @@ pub async fn get_cloud_shelf() -> R<Value> {
             json!({
                 "book": {
                     "id": id,
-                    "title": str_of(&item["book_name"]),
+                    "title": pick(&item["book_name"], &e.raw["book_name"]),
                     "author": str_of(&item["author"]),
-                    "cover": normalize_cover(&str_of(&item["thumb_url"])),
+                    "cover": normalize_cover(&pick(&item["thumb_url"], &e.raw["thumb_url"])),
                     "description": pick(&item["abstract"], &item["book_abstract_v2"]),
                     "category": str_of(&item["category"]),
                     "wordCount": num_json(num(&item["word_number"])),
@@ -400,7 +455,7 @@ pub async fn get_cloud_shelf() -> R<Value> {
                 "lastReadChapterId": item_id,
                 "lastReadChapterTitle": if item_id.is_empty() { String::new() } else { str_of(&item["item_show_title"]) },
                 "progress": ratio,
-                "addedAt": iso(added_ms),
+                "addedAt": iso(e.added_ms),
                 "updatedAt": iso(read_ms),
             })
         })

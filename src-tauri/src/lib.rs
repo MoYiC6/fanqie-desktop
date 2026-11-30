@@ -7,6 +7,8 @@ mod chapters;
 mod crypto;
 mod fontdecode;
 mod moyu;
+mod offline;
+mod rank;
 mod store;
 mod updater;
 mod util;
@@ -41,12 +43,20 @@ async fn api_search(api: Api<'_>, query: String, page: Option<i64>) -> R<Value> 
 
 #[tauri::command]
 async fn api_book_detail(book_id: String) -> R<Value> {
-    Ok(webapi::get_book_detail(&book_id).await)
+    let detail = webapi::get_book_detail(&book_id).await;
+    // 断网时，下载过离线的书用当时存下的详情
+    Ok(if detail.is_null() { offline::detail(&book_id).unwrap_or(detail) } else { detail })
 }
 
 #[tauri::command]
 async fn api_chapters(book_id: String) -> R<Value> {
-    let chapters = webapi::get_chapters(&book_id).await;
+    let mut chapters = webapi::get_chapters(&book_id).await;
+    // 断网时，下载过离线的书用当时存下的目录
+    if chapters.as_array().map_or(true, |a| a.is_empty()) {
+        if let Some(c) = offline::catalog(&book_id) {
+            chapters = c;
+        }
+    }
     let ids = chapters.as_array().map(|a| a.iter().map(|c| str_of(&c["id"])).collect()).unwrap_or_default();
     chapters::register_book(&book_id, ids);
     Ok(chapters)
@@ -56,12 +66,38 @@ async fn api_chapters(book_id: String) -> R<Value> {
 #[tauri::command]
 async fn api_chapter_content(api: Api<'_>, item_id: String) -> R<Value> {
     match chapters::get_chapter(api.inner().clone(), &item_id).await {
-        Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx })),
+        Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
         Err(e) => {
             eprintln!("App API 失败，回退 Web API: {e}");
             Ok(webapi::get_chapter_content(&item_id).await)
         }
     }
+}
+
+// ---------------------------------------------------------------- 离线下载
+#[tauri::command]
+async fn offline_start(api: Api<'_>, book_id: String) -> R<Value> {
+    offline::start(api.inner().clone(), &book_id).await
+}
+
+#[tauri::command]
+async fn offline_pause(book_id: String) -> R<Value> {
+    Ok(offline::pause(&book_id))
+}
+
+#[tauri::command]
+async fn offline_delete(book_id: String) -> R<()> {
+    offline::delete(&book_id)
+}
+
+#[tauri::command]
+async fn offline_status(book_id: String) -> R<Value> {
+    Ok(offline::status(&book_id))
+}
+
+#[tauri::command]
+async fn offline_list() -> R<Value> {
+    Ok(offline::list())
 }
 
 // ---------------------------------------------------------------- 段评
@@ -156,7 +192,7 @@ async fn audio_narration(api: Api<'_>, book_id: String, item_id: String, abook_i
     api.audio_narration(&book_id, &item_id, &abook_id).await
 }
 
-// ---------------------------------------------------------------- 分类 / 排行 / 推荐
+// ---------------------------------------------------------------- 分类 / 排行
 #[tauri::command]
 async fn api_categories() -> R<Value> {
     Ok(webapi::get_categories())
@@ -167,9 +203,15 @@ async fn api_ranking(rank_id: Option<String>, page: Option<i64>) -> R<Value> {
     Ok(webapi::get_ranking(&rank_id.unwrap_or_else(|| "1_2_1141".into()), page.unwrap_or(0)).await)
 }
 
+// 首页「发现好书」的 App 侧榜单：目录与单个榜的书（rank.rs，移植自 Linmord 的 fork）
 #[tauri::command]
-async fn api_recommend() -> R<Value> {
-    Ok(webapi::get_recommend().await)
+async fn api_rank_boards() -> R<Value> {
+    Ok(rank::get_rank_boards())
+}
+
+#[tauri::command]
+async fn api_rank_board(id: String) -> R<Value> {
+    Ok(rank::get_rank_board(&id).await)
 }
 
 // ---------------------------------------------------------------- 书架 / 设置
@@ -243,13 +285,28 @@ async fn account_logout() -> R<()> {
 #[tauri::command]
 async fn account_get_cloud_shelf() -> R<Value> {
     let mut shelf = account::get_cloud_shelf().await?;
-    let Some(items) = shelf.as_array_mut() else { return Ok(shelf) };
+    enrich_books(&mut shelf).await;
+    Ok(shelf)
+}
 
-    // 书架详情接口不带作者：先用本地缓存，缺的再并发查网页详情补全；失败不影响书架本身
-    let cached: HashMap<String, Value> = store::get_bookshelf()
-        .as_array()
-        .map(|a| a.iter().map(|i| (str_of(&i["book"]["id"]), i["book"].clone())).collect())
-        .unwrap_or_default();
+/// 阅读历史：含没加入书架、只点开过封面的书，按阅读时间倒序
+#[tauri::command]
+async fn account_history() -> R<Value> {
+    let mut list = account::get_read_history().await?;
+    enrich_books(&mut list).await;
+    Ok(list)
+}
+
+/// 网页详情里查到的作者等字段，本次运行内记住：历史一次上百本，每次同步都重查书页太慢
+static AUTHOR_MEMO: std::sync::Mutex<Option<HashMap<String, Value>>> = std::sync::Mutex::new(None);
+
+/// 书架详情接口不带作者：先用本地书架与已查过的缓存，缺的再并发查网页详情补全；失败不影响列表本身
+async fn enrich_books(list: &mut Value) {
+    let Some(items) = list.as_array_mut() else { return };
+    let mut cached: HashMap<String, Value> = AUTHOR_MEMO.lock().unwrap().clone().unwrap_or_default();
+    if let Some(a) = store::get_bookshelf().as_array() {
+        cached.extend(a.iter().map(|i| (str_of(&i["book"]["id"]), i["book"].clone())));
+    }
     for item in items.iter_mut() {
         let book = &mut item["book"];
         let Some(c) = cached.get(&str_of(&book["id"])) else { continue };
@@ -291,6 +348,8 @@ async fn account_get_cloud_shelf() -> R<Value> {
         let _ = w.await;
     }
     let details = details.lock().await;
+    let mut memo = AUTHOR_MEMO.lock().unwrap();
+    let memo = memo.get_or_insert_with(HashMap::new);
     for item in items.iter_mut() {
         let book = &mut item["book"];
         let Some(d) = details.get(&str_of(&book["id"])) else { continue };
@@ -300,9 +359,8 @@ async fn account_get_cloud_shelf() -> R<Value> {
                 book[k] = if truthy(&d[k]) { d[k].clone() } else if k == "wordCount" { json!(0) } else { json!("") };
             }
         }
+        memo.insert(str_of(&book["id"]), json!({ "author": d["author"], "category": d["category"], "wordCount": d["wordCount"] }));
     }
-    drop(details);
-    Ok(shelf)
 }
 
 #[tauri::command]
@@ -390,6 +448,11 @@ macro_rules! handlers {
             api_book_detail,
             api_chapters,
             api_chapter_content,
+            offline_start,
+            offline_pause,
+            offline_delete,
+            offline_status,
+            offline_list,
             comment_stats,
             comment_list,
             comment_replies,
@@ -403,7 +466,8 @@ macro_rules! handlers {
             audio_narration,
             api_categories,
             api_ranking,
-            api_recommend,
+            api_rank_boards,
+            api_rank_board,
             store_get_bookshelf,
             store_add_to_bookshelf,
             store_remove_from_bookshelf,
@@ -421,6 +485,7 @@ macro_rules! handlers {
             account_get_user,
             account_logout,
             account_get_cloud_shelf,
+            account_history,
             account_add_to_cloud_shelf,
             account_remove_from_cloud_shelf,
             account_update_cloud_progress,
@@ -456,9 +521,8 @@ pub fn run() {
                 });
             }
 
-            // 网络预热放在后台：首页推荐先抓好，设备注册也提前做完
+            // 网络预热放在后台：设备注册提前做完
             let api = app.state::<Arc<AppApi>>().inner().clone();
-            tauri::async_runtime::spawn(async { webapi::get_recommend().await });
             tauri::async_runtime::spawn(async move { api.warm().await });
 
             bosskey::register(&handle);
@@ -509,7 +573,8 @@ mod ipc_test {
         // 命令 → 第一个必填参数（前端传的名字）
         let first_required = [
             ("api_search", "query"), ("api_book_detail", "bookId"), ("api_chapters", "bookId"),
-            ("api_chapter_content", "itemId"), ("comment_stats", "itemId"), ("comment_list", "itemId"),
+            ("api_chapter_content", "itemId"), ("offline_start", "bookId"), ("offline_pause", "bookId"),
+            ("offline_delete", "bookId"), ("offline_status", "bookId"), ("comment_stats", "itemId"), ("comment_list", "itemId"),
             ("comment_replies", "commentId"), ("comment_add", "itemId"), ("comment_reply", "itemId"),
             ("comment_digg", "bookId"), ("audio_tones", "bookId"), ("audio_play_info", "itemId"),
             ("audio_timepoints", "bookId"), ("audio_narration", "bookId"),

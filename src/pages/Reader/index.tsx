@@ -61,7 +61,9 @@ export default function Reader() {
   // 当前位置（章 id:段号），书签按钮据此高亮。字符串相同时 setState 不会重渲染
   const [posKey, setPosKey] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const paged = settings.readingMode === 'page';
+  // 漫画是竖向长条图，翻页模式按页高缩图反而看不清，一律按滚动看
+  const comic = segments.some((g) => g.images.length > 0);
+  const paged = settings.readingMode === 'page' && !comic;
 
   const updateProgress = useBookshelf((s) => s.updateProgress);
   const savePosition = useBookshelf((s) => s.savePosition);
@@ -153,10 +155,10 @@ export default function Reader() {
   // 切换滚动 / 翻页：按当前读到的段落重新打开。必须在渲染时就记下位置——
   // 新模式的视图先挂载，会把 posRef 改写成它的第一页 / 视口顶部。
   // 还没定位过（刚打开、设置刚读到）就交给新模式去消费待恢复的位置
-  const modeRef = useRef(settings.readingMode);
+  const modeRef = useRef(paged);
   const switchRef = useRef<PagedTarget | null>(null);
-  if (modeRef.current !== settings.readingMode) {
-    modeRef.current = settings.readingMode;
+  if (modeRef.current !== paged) {
+    modeRef.current = paged;
     const pos = posRef.current;
     if (!pendingRef.current && pos) {
       switchRef.current = { chapterId: pos.ch, para: pos.para };
@@ -205,7 +207,8 @@ export default function Reader() {
       next = bookmarks.filter((b) => !(b.chapterId === pos.ch && b.para === pos.para));
     } else {
       const seg = segs.find((g) => g.chapter.id === pos.ch);
-      const text = seg ? splitParagraphs(seg.content).find((p) => p.line >= pos.para)?.text || '' : '';
+      const text = !seg ? '' : seg.images.length ? `第 ${pos.para + 1} 格`
+        : splitParagraphs(seg.content).find((p) => p.line >= pos.para)?.text || '';
       const order = (id: string) => list.findIndex((c) => c.id === id);
       next = [...bookmarks, {
         chapterId: pos.ch,
@@ -307,7 +310,7 @@ export default function Reader() {
       pendingRef.current = null;
       // 记下的那一行可能已被清洗掉（空行），取它之后的第一段
       const el = pending.para > 0
-        ? [...body.querySelectorAll<HTMLElement>(`[data-seg="${CSS.escape(first.chapter.id)}"] .reader-para`)]
+        ? [...body.querySelectorAll<HTMLElement>(`[data-seg="${CSS.escape(first.chapter.id)}"] :is(.reader-para, .reader-comic)`)]
           .find((p) => Number(p.dataset.para) >= pending.para) || null
         : null;
       body.scrollTop = el ? body.scrollTop + el.getBoundingClientRect().top - body.getBoundingClientRect().top : 0;
@@ -322,7 +325,7 @@ export default function Reader() {
     lastTopRef.current = body.scrollTop;
     track();
     grow();
-  }, [segments, settings.fontSize, settings.lineHeight, settings.pageWidth, settings.fontFamily, settings.paraSpacing, settings.indent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [segments, settings.fontSize, settings.lineHeight, settings.pageWidth, settings.comicWidth, settings.fontFamily, settings.paraSpacing, settings.indent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onScroll = () => {
     const body = bodyRef.current;
@@ -472,7 +475,8 @@ export default function Reader() {
 
   const fontStack = FONTS.find((f) => f.value === settings.fontFamily)?.css || FONTS[0].css;
   // 阅读主题只作用于阅读页；antd 浮层（Aa 面板、抽屉）挂在容器内，才能拿到同一套颜色变量
-  const readerDark = settings.theme === 'night' || (settings.theme === 'auto' && appDark);
+  // 漫画整页固定用夜间配色（顶栏、底栏、弹层一起），不跟随阅读主题
+  const readerDark = comic || settings.theme === 'night' || (settings.theme === 'auto' && appDark);
   const showChrome = chromeVisible || settingsOpen || tocOpen || preview !== null;
   const curIdx = chapters.findIndex((c) => c.id === currentId);
   const curChapter = chapters[curIdx];
@@ -483,7 +487,7 @@ export default function Reader() {
       <div
         className={`reader-container${listenFrom ? ' listening' : ''}`}
         ref={containerRef}
-        data-reader-theme={settings.theme === 'auto' ? undefined : settings.theme}
+        data-reader-theme={comic ? 'night' : settings.theme === 'auto' ? undefined : settings.theme}
         style={{
           ['--para-spacing' as string]: `${settings.paraSpacing}em`,
           ['--para-indent' as string]: settings.indent ? '2em' : '0',
@@ -524,26 +528,31 @@ export default function Reader() {
             >
               <InfoCircleOutlined />
             </button>
-            <button
-              className="reader-tool"
-              title="摸鱼：透明小窗只显示正文，⌥+Q 一键隐藏"
-              onClick={() => {
-                const pos = posRef.current;
-                if (!bookId || !pos) return;
-                // 先把章内位置写盘，摸鱼窗口从同一段接着读
-                savePosRef.current();
-                api.openMoyu(bookId, pos.ch, pos.para);
-              }}
-            >
-              摸鱼
-            </button>
-            <button
-              className={`reader-tool${listenFrom ? ' active' : ''}`}
-              title={listenFrom ? '关闭听书' : '听书'}
-              onClick={() => (listenFrom ? setListenFrom(null) : startListen())}
-            >
-              <CustomerServiceOutlined />
-            </button>
+            {/* 漫画没有文字：摸鱼小窗和听书都用不上 */}
+            {!comic && (
+              <>
+              <button
+                className="reader-tool"
+                title="摸鱼：透明小窗只显示正文，⌥+Q 一键隐藏"
+                onClick={() => {
+                  const pos = posRef.current;
+                  if (!bookId || !pos) return;
+                  // 先把章内位置写盘，摸鱼窗口从同一段接着读
+                  savePosRef.current();
+                  api.openMoyu(bookId, pos.ch, pos.para);
+                }}
+              >
+                摸鱼
+              </button>
+              <button
+                className={`reader-tool${listenFrom ? ' active' : ''}`}
+                title={listenFrom ? '关闭听书' : '听书'}
+                onClick={() => (listenFrom ? setListenFrom(null) : startListen())}
+              >
+                <CustomerServiceOutlined />
+              </button>
+              </>
+            )}
             <button
               className="reader-tool"
               title={fullScreen ? '退出全屏（F）' : '全屏（F）'}
@@ -552,7 +561,7 @@ export default function Reader() {
               {fullScreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
             </button>
             <Popover
-              content={<SettingsPanel />}
+              content={<SettingsPanel comic={comic} />}
               trigger="click"
               placement="bottomRight"
               arrow={false}
@@ -587,17 +596,18 @@ export default function Reader() {
             onStartListen={listenFrom ? startListenFrom : undefined}
           />
         ) : (
-        <div className="reader-body" ref={bodyRef} onScroll={onScroll}>
+        <div className={`reader-body${comic ? ' comic' : ''}`} ref={bodyRef} onScroll={onScroll}>
           {segments.length === 0 ? (
             <div className="loading">加载中...</div>
           ) : (
             <div
-              className="reader-text"
+              className={`reader-text${comic ? ' comic' : ''}`}
               style={{
                 fontSize: settings.fontSize,
                 lineHeight: settings.lineHeight,
                 fontFamily: fontStack,
-                ['--reader-width' as string]: `${settings.pageWidth}px`,
+                ['--reader-width' as string]: !comic ? `${settings.pageWidth}px`
+                  : settings.comicWidth ? `${settings.comicWidth}px` : 'calc(100vh * 9 / 16)',
               }}
             >
               {segments.map((seg) => (

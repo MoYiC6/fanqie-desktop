@@ -8,6 +8,7 @@ const noopSettings = () => Promise.resolve({
   fontSize: 18,
   lineHeight: 1.8,
   pageWidth: 720,
+  comicWidth: 0,
   theme: 'auto' as const,
   fontFamily: 'serif' as const,
   readingMode: 'scroll' as const,
@@ -20,6 +21,11 @@ const fallback: NativeAPI = {
   bookDetail: noopNull,
   chapters: noopArr,
   chapterContent: () => Promise.resolve({ content: '', fontCss: '' }),
+  offlineStart: () => Promise.reject(new Error('请在桌面客户端中下载离线')),
+  offlinePause: noopNull,
+  offlineDelete: () => Promise.resolve(),
+  offlineStatus: noopNull,
+  offlineList: noopArr,
   commentStats: () => Promise.resolve({}),
   commentList: () => Promise.resolve({ comments: [], cursor: '', hasMore: false, total: 0 }),
   commentReplies: () => Promise.resolve({ replies: [], cursor: '', hasMore: false }),
@@ -33,7 +39,8 @@ const fallback: NativeAPI = {
   audioNarration: () => Promise.reject(new Error('请在桌面客户端中听书')),
   categories: () => Promise.resolve([]),
   ranking: noop,
-  recommend: noopArr,
+  rankBoards: noopArr,
+  rankBoard: (id) => Promise.resolve({ id, name: '', desc: '', books: [], total: 0, hasMore: false }),
   getBookshelf: noopArr,
   addToBookshelf: noopArr as NativeAPI['addToBookshelf'],
   removeFromBookshelf: noopArr as NativeAPI['removeFromBookshelf'],
@@ -44,6 +51,7 @@ const fallback: NativeAPI = {
   getUser: noopNull,
   logout: () => Promise.resolve(),
   getCloudShelf: noopArr,
+  getReadHistory: noopArr,
   addToCloudShelf: () => Promise.resolve(),
   removeFromCloudShelf: () => Promise.resolve(),
   updateCloudProgress: () => Promise.resolve(),
@@ -77,6 +85,11 @@ export const search = api.search.bind(api);
 export const bookDetail = api.bookDetail.bind(api);
 export const chapters = api.chapters.bind(api);
 export const chapterContent = api.chapterContent.bind(api);
+export const offlineStart = api.offlineStart.bind(api);
+export const offlinePause = api.offlinePause.bind(api);
+export const offlineDelete = api.offlineDelete.bind(api);
+export const offlineStatus = api.offlineStatus.bind(api);
+export const offlineList = api.offlineList.bind(api);
 export const commentStats = api.commentStats.bind(api);
 export const commentList = api.commentList.bind(api);
 export const commentReplies = api.commentReplies.bind(api);
@@ -90,7 +103,8 @@ export const audioNarration = api.audioNarration.bind(api);
 export const commentEmojis = api.commentEmojis.bind(api);
 export const categories = api.categories.bind(api);
 export const ranking = api.ranking.bind(api);
-export const recommend = api.recommend.bind(api);
+export const rankBoards = api.rankBoards.bind(api);
+export const rankBoard = api.rankBoard.bind(api);
 
 export const getBookshelf = api.getBookshelf.bind(api);
 export const addToBookshelf = api.addToBookshelf.bind(api);
@@ -104,6 +118,7 @@ export const checkQrcode = api.checkQrcode.bind(api);
 export const getUser = api.getUser.bind(api);
 export const logout = api.logout.bind(api);
 export const getCloudShelf = api.getCloudShelf.bind(api);
+export const getReadHistory = api.getReadHistory.bind(api);
 export const addToCloudShelf = api.addToCloudShelf.bind(api);
 export const removeFromCloudShelf = api.removeFromCloudShelf.bind(api);
 export const updateCloudProgress = api.updateCloudProgress.bind(api);

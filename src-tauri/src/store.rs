@@ -86,7 +86,7 @@ pub fn replace_bookshelf(items: Value) -> Value {
 
 fn default_settings() -> Value {
     json!({
-        "fontSize": 18, "lineHeight": 1.8, "pageWidth": 720,
+        "fontSize": 18, "lineHeight": 1.8, "pageWidth": 720, "comicWidth": 0,
         "theme": "auto", "fontFamily": "serif", "readingMode": "scroll",
         "paraSpacing": 0.6, "indent": true,
     })
