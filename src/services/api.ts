@@ -8,6 +8,7 @@ const noopSettings = () => Promise.resolve({
   fontSize: 18,
   lineHeight: 1.8,
   pageWidth: 720,
+  comicWidth: 0,
   theme: 'auto' as const,
   fontFamily: 'serif' as const,
   readingMode: 'scroll' as const,

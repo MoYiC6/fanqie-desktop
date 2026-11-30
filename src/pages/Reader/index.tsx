@@ -325,7 +325,7 @@ export default function Reader() {
     lastTopRef.current = body.scrollTop;
     track();
     grow();
-  }, [segments, settings.fontSize, settings.lineHeight, settings.pageWidth, settings.fontFamily, settings.paraSpacing, settings.indent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [segments, settings.fontSize, settings.lineHeight, settings.pageWidth, settings.comicWidth, settings.fontFamily, settings.paraSpacing, settings.indent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onScroll = () => {
     const body = bodyRef.current;
@@ -605,7 +605,8 @@ export default function Reader() {
                 fontSize: settings.fontSize,
                 lineHeight: settings.lineHeight,
                 fontFamily: fontStack,
-                ['--reader-width' as string]: `${settings.pageWidth}px`,
+                ['--reader-width' as string]: !comic ? `${settings.pageWidth}px`
+                  : settings.comicWidth ? `${settings.comicWidth}px` : 'calc(100vh * 9 / 16)',
               }}
             >
               {segments.map((seg) => (

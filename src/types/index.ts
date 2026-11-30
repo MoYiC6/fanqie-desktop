@@ -86,6 +86,8 @@ export interface ReaderSettings {
   fontSize: number;
   lineHeight: number;
   pageWidth: number;
+  /** 漫画版心宽度（px），0 表示适应屏高：按 9:16 的条漫比例让一格正好占满一屏 */
+  comicWidth: number;
   theme: ReaderThemeId;
   fontFamily: ReaderFontId;
   readingMode: ReadingMode;

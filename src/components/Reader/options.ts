@@ -30,6 +30,14 @@ export const PAGE_WIDTHS = [
   { value: 900, label: '宽' },
 ];
 
+/** 漫画单独的宽度：条漫按正文宽度铺开时一格比一屏还高，默认缩到一格一屏 */
+export const COMIC_WIDTHS = [
+  { value: 0, label: '适应屏高' },
+  { value: 480, label: '窄' },
+  { value: 600, label: '中' },
+  { value: 720, label: '宽' },
+];
+
 export const FONTS: { value: ReaderFontId; label: string; css: string }[] = [
   { value: 'serif', label: '宋体', css: 'var(--font-serif)' },
   { value: 'sans', label: '黑体', css: 'var(--font-sans)' },
@@ -48,6 +56,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   fontSize: 18,
   lineHeight: 1.8,
   pageWidth: 720,
+  comicWidth: 0,
   theme: 'auto',
   fontFamily: 'serif',
   readingMode: 'scroll',
@@ -66,6 +75,7 @@ export function normalizeSettings(raw: Partial<Record<keyof ReaderSettings, unkn
     fontSize: Number.isFinite(size) ? Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, Math.round(size))) : d.fontSize,
     lineHeight: pick(LINE_HEIGHTS, raw?.lineHeight, d.lineHeight),
     pageWidth: pick(PAGE_WIDTHS, raw?.pageWidth, d.pageWidth),
+    comicWidth: pick(COMIC_WIDTHS, raw?.comicWidth, d.comicWidth),
     theme: pick(THEMES, raw?.theme, d.theme),
     fontFamily: pick(FONTS, raw?.fontFamily, d.fontFamily),
     readingMode: pick(READING_MODES, raw?.readingMode, d.readingMode),

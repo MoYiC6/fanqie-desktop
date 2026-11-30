@@ -1,6 +1,6 @@
 import { MinusOutlined, PlusOutlined } from '@ant-design/icons';
 import { useReader } from '@/stores/reader';
-import { FONT_SIZE, FONTS, INDENTS, LINE_HEIGHTS, PARA_SPACINGS, PAGE_WIDTHS, READING_MODES, THEMES } from './options';
+import { COMIC_WIDTHS, FONT_SIZE, FONTS, INDENTS, LINE_HEIGHTS, PARA_SPACINGS, PAGE_WIDTHS, READING_MODES, THEMES } from './options';
 
 function Seg<T extends string | number>({ options, value, onChange }: {
   options: { value: T; label: string }[];
@@ -61,7 +61,11 @@ export default function SettingsPanel({ comic = false }: { comic?: boolean }) {
       </>)}
       <div className="rs-row">
         <span className="rs-label">宽度</span>
-        <Seg options={PAGE_WIDTHS} value={settings.pageWidth} onChange={(pageWidth) => updateSettings({ pageWidth })} />
+        {comic ? (
+          <Seg options={COMIC_WIDTHS} value={settings.comicWidth} onChange={(comicWidth) => updateSettings({ comicWidth })} />
+        ) : (
+          <Seg options={PAGE_WIDTHS} value={settings.pageWidth} onChange={(pageWidth) => updateSettings({ pageWidth })} />
+        )}
       </div>
       {!comic && (
         <div className="rs-row">
