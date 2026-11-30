@@ -1689,6 +1689,23 @@ body {
   background: var(--hover-bg);
 }
 
+/* 漫画版心不留左右内边距，图片贴边；章标题缩成居中的小字，不打断连续的画面 */
+.reader-text.comic {
+  padding: 72px 0 120px;
+}
+
+.reader-text.comic .reader-chapter-title {
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.reader-text.comic .reader-seg + .reader-seg {
+  margin-top: 48px;
+}
+
 /* 段评 */
 .reader-para {
   margin: 0 0 var(--para-spacing, 0.6em);

@@ -61,7 +61,9 @@ export default function Reader() {
   // 当前位置（章 id:段号），书签按钮据此高亮。字符串相同时 setState 不会重渲染
   const [posKey, setPosKey] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const paged = settings.readingMode === 'page';
+  // 漫画是竖向长条图，翻页模式按页高缩图反而看不清，一律按滚动看
+  const comic = segments.some((g) => g.images.length > 0);
+  const paged = settings.readingMode === 'page' && !comic;
 
   const updateProgress = useBookshelf((s) => s.updateProgress);
   const savePosition = useBookshelf((s) => s.savePosition);
@@ -153,10 +155,10 @@ export default function Reader() {
   // 切换滚动 / 翻页：按当前读到的段落重新打开。必须在渲染时就记下位置——
   // 新模式的视图先挂载，会把 posRef 改写成它的第一页 / 视口顶部。
   // 还没定位过（刚打开、设置刚读到）就交给新模式去消费待恢复的位置
-  const modeRef = useRef(settings.readingMode);
+  const modeRef = useRef(paged);
   const switchRef = useRef<PagedTarget | null>(null);
-  if (modeRef.current !== settings.readingMode) {
-    modeRef.current = settings.readingMode;
+  if (modeRef.current !== paged) {
+    modeRef.current = paged;
     const pos = posRef.current;
     if (!pendingRef.current && pos) {
       switchRef.current = { chapterId: pos.ch, para: pos.para };
@@ -205,7 +207,8 @@ export default function Reader() {
       next = bookmarks.filter((b) => !(b.chapterId === pos.ch && b.para === pos.para));
     } else {
       const seg = segs.find((g) => g.chapter.id === pos.ch);
-      const text = seg ? splitParagraphs(seg.content).find((p) => p.line >= pos.para)?.text || '' : '';
+      const text = !seg ? '' : seg.images.length ? `第 ${pos.para + 1} 格`
+        : splitParagraphs(seg.content).find((p) => p.line >= pos.para)?.text || '';
       const order = (id: string) => list.findIndex((c) => c.id === id);
       next = [...bookmarks, {
         chapterId: pos.ch,
@@ -524,26 +527,31 @@ export default function Reader() {
             >
               <InfoCircleOutlined />
             </button>
-            <button
-              className="reader-tool"
-              title="摸鱼：透明小窗只显示正文，⌥+Q 一键隐藏"
-              onClick={() => {
-                const pos = posRef.current;
-                if (!bookId || !pos) return;
-                // 先把章内位置写盘，摸鱼窗口从同一段接着读
-                savePosRef.current();
-                api.openMoyu(bookId, pos.ch, pos.para);
-              }}
-            >
-              摸鱼
-            </button>
-            <button
-              className={`reader-tool${listenFrom ? ' active' : ''}`}
-              title={listenFrom ? '关闭听书' : '听书'}
-              onClick={() => (listenFrom ? setListenFrom(null) : startListen())}
-            >
-              <CustomerServiceOutlined />
-            </button>
+            {/* 漫画没有文字：摸鱼小窗和听书都用不上 */}
+            {!comic && (
+              <>
+              <button
+                className="reader-tool"
+                title="摸鱼：透明小窗只显示正文，⌥+Q 一键隐藏"
+                onClick={() => {
+                  const pos = posRef.current;
+                  if (!bookId || !pos) return;
+                  // 先把章内位置写盘，摸鱼窗口从同一段接着读
+                  savePosRef.current();
+                  api.openMoyu(bookId, pos.ch, pos.para);
+                }}
+              >
+                摸鱼
+              </button>
+              <button
+                className={`reader-tool${listenFrom ? ' active' : ''}`}
+                title={listenFrom ? '关闭听书' : '听书'}
+                onClick={() => (listenFrom ? setListenFrom(null) : startListen())}
+              >
+                <CustomerServiceOutlined />
+              </button>
+              </>
+            )}
             <button
               className="reader-tool"
               title={fullScreen ? '退出全屏（F）' : '全屏（F）'}
@@ -552,7 +560,7 @@ export default function Reader() {
               {fullScreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
             </button>
             <Popover
-              content={<SettingsPanel />}
+              content={<SettingsPanel comic={comic} />}
               trigger="click"
               placement="bottomRight"
               arrow={false}
@@ -592,7 +600,7 @@ export default function Reader() {
             <div className="loading">加载中...</div>
           ) : (
             <div
-              className="reader-text"
+              className={`reader-text${comic ? ' comic' : ''}`}
               style={{
                 fontSize: settings.fontSize,
                 lineHeight: settings.lineHeight,

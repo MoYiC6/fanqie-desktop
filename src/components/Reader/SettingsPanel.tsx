@@ -18,13 +18,14 @@ function Seg<T extends string | number>({ options, value, onChange }: {
   );
 }
 
-/** 「Aa」浮层：翻页方式、字号、行高、段距、缩进、宽度、字体、主题，改动立即生效 */
-export default function SettingsPanel() {
+/** 「Aa」浮层：翻页方式、字号、行高、段距、缩进、宽度、字体、主题，改动立即生效。漫画只有宽度和主题有用 */
+export default function SettingsPanel({ comic = false }: { comic?: boolean }) {
   const { settings, updateSettings } = useReader();
   const { fontSize } = settings;
 
   return (
     <div className="reader-settings">
+      {!comic && (<>
       <div className="rs-row">
         <span className="rs-label">翻页</span>
         <Seg options={READING_MODES} value={settings.readingMode} onChange={(readingMode) => updateSettings({ readingMode })} />
@@ -57,14 +58,17 @@ export default function SettingsPanel() {
           onChange={(v) => updateSettings({ indent: v === 'on' })}
         />
       </div>
+      </>)}
       <div className="rs-row">
         <span className="rs-label">宽度</span>
         <Seg options={PAGE_WIDTHS} value={settings.pageWidth} onChange={(pageWidth) => updateSettings({ pageWidth })} />
       </div>
-      <div className="rs-row">
-        <span className="rs-label">字体</span>
-        <Seg options={FONTS} value={settings.fontFamily} onChange={(fontFamily) => updateSettings({ fontFamily })} />
-      </div>
+      {!comic && (
+        <div className="rs-row">
+          <span className="rs-label">字体</span>
+          <Seg options={FONTS} value={settings.fontFamily} onChange={(fontFamily) => updateSettings({ fontFamily })} />
+        </div>
+      )}
       <div className="rs-row">
         <span className="rs-label">主题</span>
         <div className="rs-themes">
