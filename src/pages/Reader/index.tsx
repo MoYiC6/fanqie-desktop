@@ -475,7 +475,8 @@ export default function Reader() {
 
   const fontStack = FONTS.find((f) => f.value === settings.fontFamily)?.css || FONTS[0].css;
   // 阅读主题只作用于阅读页；antd 浮层（Aa 面板、抽屉）挂在容器内，才能拿到同一套颜色变量
-  const readerDark = settings.theme === 'night' || (settings.theme === 'auto' && appDark);
+  // 漫画整页固定用夜间配色（顶栏、底栏、弹层一起），不跟随阅读主题
+  const readerDark = comic || settings.theme === 'night' || (settings.theme === 'auto' && appDark);
   const showChrome = chromeVisible || settingsOpen || tocOpen || preview !== null;
   const curIdx = chapters.findIndex((c) => c.id === currentId);
   const curChapter = chapters[curIdx];
@@ -486,7 +487,7 @@ export default function Reader() {
       <div
         className={`reader-container${listenFrom ? ' listening' : ''}`}
         ref={containerRef}
-        data-reader-theme={settings.theme === 'auto' ? undefined : settings.theme}
+        data-reader-theme={comic ? 'night' : settings.theme === 'auto' ? undefined : settings.theme}
         style={{
           ['--para-spacing' as string]: `${settings.paraSpacing}em`,
           ['--para-indent' as string]: settings.indent ? '2em' : '0',
@@ -595,7 +596,7 @@ export default function Reader() {
             onStartListen={listenFrom ? startListenFrom : undefined}
           />
         ) : (
-        <div className="reader-body" ref={bodyRef} onScroll={onScroll}>
+        <div className={`reader-body${comic ? ' comic' : ''}`} ref={bodyRef} onScroll={onScroll}>
           {segments.length === 0 ? (
             <div className="loading">加载中...</div>
           ) : (

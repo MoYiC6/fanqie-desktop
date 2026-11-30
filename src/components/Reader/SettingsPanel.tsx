@@ -18,7 +18,7 @@ function Seg<T extends string | number>({ options, value, onChange }: {
   );
 }
 
-/** 「Aa」浮层：翻页方式、字号、行高、段距、缩进、宽度、字体、主题，改动立即生效。漫画只有宽度和主题有用 */
+/** 「Aa」浮层：翻页方式、字号、行高、段距、缩进、宽度、字体、主题，改动立即生效。漫画固定夜间配色，只有宽度有用 */
 export default function SettingsPanel({ comic = false }: { comic?: boolean }) {
   const { settings, updateSettings } = useReader();
   const { fontSize } = settings;
@@ -73,21 +73,23 @@ export default function SettingsPanel({ comic = false }: { comic?: boolean }) {
           <Seg options={FONTS} value={settings.fontFamily} onChange={(fontFamily) => updateSettings({ fontFamily })} />
         </div>
       )}
-      <div className="rs-row">
-        <span className="rs-label">主题</span>
-        <div className="rs-themes">
-          {THEMES.map((t) => (
-            <button
-              key={t.value}
-              className={`rs-theme${t.value === settings.theme ? ' active' : ''}`}
-              onClick={() => updateSettings({ theme: t.value })}
-            >
-              <span className="rs-swatch" style={{ background: t.swatch }} />
-              <span className="rs-theme-name">{t.label}</span>
-            </button>
-          ))}
+      {!comic && (
+        <div className="rs-row">
+          <span className="rs-label">主题</span>
+          <div className="rs-themes">
+            {THEMES.map((t) => (
+              <button
+                key={t.value}
+                className={`rs-theme${t.value === settings.theme ? ' active' : ''}`}
+                onClick={() => updateSettings({ theme: t.value })}
+              >
+                <span className="rs-swatch" style={{ background: t.swatch }} />
+                <span className="rs-theme-name">{t.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

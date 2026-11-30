@@ -1689,6 +1689,11 @@ body {
   background: var(--hover-bg);
 }
 
+/* 漫画整页用夜间配色，正文区再压暗一档：竖长的条漫在横屏窗口里两边必然留空，深色让留白退到背景里，画面更集中 */
+.reader-body.comic {
+  background: #1A1918;
+}
+
 /* 漫画版心不留左右内边距，图片贴边；章标题缩成居中的小字，不打断连续的画面 */
 .reader-text.comic {
   padding: 72px 0 120px;
