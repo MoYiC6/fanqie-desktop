@@ -9,6 +9,25 @@ export interface Book {
   wordCount: number;
   status: '连载中' | '已完结';
   latestChapter: string;
+  /** App 榜单里带的「xx 人在读」原始数，网页接口没有这个字段 */
+  readCount?: number;
+}
+
+/** 首页榜单目录项（tab 用，不含书） */
+export interface RankBoardMeta {
+  id: string;
+  name: string;
+  desc: string;
+}
+
+/** 一个榜单的书 */
+export interface RankBoardResult {
+  id: string;
+  name: string;
+  desc: string;
+  books: Book[];
+  total: number;
+  hasMore: boolean;
 }
 
 /** 章节信息 */

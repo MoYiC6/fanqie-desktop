@@ -19,7 +19,8 @@ interface NativeAPI {
   audioNarration(bookId: string, itemId: string, abookId: string): Promise<import('./types').AudioNarration>;
   categories(): Promise<{ id: string; name: string; children: { id: string; name: string }[] }[]>;
   ranking(rankId?: string, page?: number): Promise<import('./types').SearchResult>;
-  recommend(): Promise<{ title: string; books: import('./types').Book[] }[]>;
+  rankBoards(): Promise<import('./types').RankBoardMeta[]>;
+  rankBoard(id: string): Promise<import('./types').RankBoardResult>;
 
   getBookshelf(): Promise<import('./types').BookshelfItem[]>;
   addToBookshelf(item: import('./types').BookshelfItem): Promise<import('./types').BookshelfItem[]>;

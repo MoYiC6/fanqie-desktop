@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::appapi::AppApi;
 use crate::util::{self, str_of};
-use crate::{chapters, webapi};
+use crate::{chapters, rank, webapi};
 
 #[test]
 #[ignore]
@@ -63,11 +63,28 @@ fn live_全链路() {
         assert!(!rank["books"].as_array().unwrap().is_empty());
         let top = webapi::get_ranking("top", 0).await;
         println!("巅峰榜 {} 本", top["books"].as_array().unwrap().len());
-        let rec = webapi::get_recommend().await;
-        println!("首页推荐 {} 组", rec.as_array().unwrap().len());
-        assert!(!rec.as_array().unwrap().is_empty());
         println!("表情 {} 个", webapi::get_emojis().await.as_object().unwrap().len());
         println!("网页搜索兜底 {} 本", webapi::search("三体", 0).await["books"].as_array().unwrap().len());
     });
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 首页 App 侧榜单：cargo test --lib live_榜单 -- --ignored --nocapture
+#[test]
+#[ignore]
+fn live_榜单() {
+    tauri::async_runtime::block_on(async {
+        for meta in rank::get_rank_boards().as_array().unwrap() {
+            let id = str_of(&meta["id"]);
+            let r = rank::get_rank_board(&id).await;
+            let books = r["books"].as_array().unwrap();
+            println!("{} {}（{}）{} 本，前三：{} / {} / {}，首本在读 {}", id, r["name"], r["desc"], books.len(), r["books"][0]["title"], r["books"][1]["title"], r["books"][2]["title"], r["books"][0]["readCount"]);
+            assert!(!books.is_empty(), "{id} 榜为空");
+        }
+        // 同一榜连拉两次是否换出新书：换一批没移植就是因为这里总是相同
+        let ids = |v: &serde_json::Value| v["books"].as_array().unwrap().iter().map(|b| str_of(&b["id"])).collect::<Vec<_>>();
+        let a = ids(&rank::get_rank_board("recommend").await);
+        let b = ids(&rank::get_rank_board("recommend").await);
+        println!("推荐榜连拉两次相同：{}", a == b);
+    });
 }

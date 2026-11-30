@@ -7,6 +7,7 @@ mod chapters;
 mod crypto;
 mod fontdecode;
 mod moyu;
+mod rank;
 mod store;
 mod updater;
 mod util;
@@ -156,7 +157,7 @@ async fn audio_narration(api: Api<'_>, book_id: String, item_id: String, abook_i
     api.audio_narration(&book_id, &item_id, &abook_id).await
 }
 
-// ---------------------------------------------------------------- 分类 / 排行 / 推荐
+// ---------------------------------------------------------------- 分类 / 排行
 #[tauri::command]
 async fn api_categories() -> R<Value> {
     Ok(webapi::get_categories())
@@ -167,9 +168,15 @@ async fn api_ranking(rank_id: Option<String>, page: Option<i64>) -> R<Value> {
     Ok(webapi::get_ranking(&rank_id.unwrap_or_else(|| "1_2_1141".into()), page.unwrap_or(0)).await)
 }
 
+// 首页「发现好书」的 App 侧榜单：目录与单个榜的书（rank.rs，移植自 Linmord 的 fork）
 #[tauri::command]
-async fn api_recommend() -> R<Value> {
-    Ok(webapi::get_recommend().await)
+async fn api_rank_boards() -> R<Value> {
+    Ok(rank::get_rank_boards())
+}
+
+#[tauri::command]
+async fn api_rank_board(id: String) -> R<Value> {
+    Ok(rank::get_rank_board(&id).await)
 }
 
 // ---------------------------------------------------------------- 书架 / 设置
@@ -403,7 +410,8 @@ macro_rules! handlers {
             audio_narration,
             api_categories,
             api_ranking,
-            api_recommend,
+            api_rank_boards,
+            api_rank_board,
             store_get_bookshelf,
             store_add_to_bookshelf,
             store_remove_from_bookshelf,
@@ -456,9 +464,8 @@ pub fn run() {
                 });
             }
 
-            // 网络预热放在后台：首页推荐先抓好，设备注册也提前做完
+            // 网络预热放在后台：设备注册提前做完
             let api = app.state::<Arc<AppApi>>().inner().clone();
-            tauri::async_runtime::spawn(async { webapi::get_recommend().await });
             tauri::async_runtime::spawn(async move { api.warm().await });
 
             bosskey::register(&handle);

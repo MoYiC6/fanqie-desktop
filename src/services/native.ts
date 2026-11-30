@@ -32,7 +32,8 @@ export const native: NativeAPI = {
   audioNarration: (bookId, itemId, abookId) => call('audio_narration', { bookId, itemId, abookId }),
   categories: () => call('api_categories'),
   ranking: (rankId, page) => call('api_ranking', { rankId, page }),
-  recommend: () => call('api_recommend'),
+  rankBoards: () => call('api_rank_boards'),
+  rankBoard: (id) => call('api_rank_board', { id }),
 
   getBookshelf: () => call('store_get_bookshelf'),
   addToBookshelf: (item) => call('store_add_to_bookshelf', { item }),

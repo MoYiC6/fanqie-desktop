@@ -33,7 +33,8 @@ const fallback: NativeAPI = {
   audioNarration: () => Promise.reject(new Error('请在桌面客户端中听书')),
   categories: () => Promise.resolve([]),
   ranking: noop,
-  recommend: noopArr,
+  rankBoards: noopArr,
+  rankBoard: (id) => Promise.resolve({ id, name: '', desc: '', books: [], total: 0, hasMore: false }),
   getBookshelf: noopArr,
   addToBookshelf: noopArr as NativeAPI['addToBookshelf'],
   removeFromBookshelf: noopArr as NativeAPI['removeFromBookshelf'],
@@ -90,7 +91,8 @@ export const audioNarration = api.audioNarration.bind(api);
 export const commentEmojis = api.commentEmojis.bind(api);
 export const categories = api.categories.bind(api);
 export const ranking = api.ranking.bind(api);
-export const recommend = api.recommend.bind(api);
+export const rankBoards = api.rankBoards.bind(api);
+export const rankBoard = api.rankBoard.bind(api);
 
 export const getBookshelf = api.getBookshelf.bind(api);
 export const addToBookshelf = api.addToBookshelf.bind(api);

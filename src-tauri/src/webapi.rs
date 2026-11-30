@@ -1,4 +1,4 @@
-//! 番茄网页端（fanqienovel.com）接口：搜索兜底、详情、目录、分类、排行、首页推荐、段评表情。
+//! 番茄网页端（fanqienovel.com）接口：搜索兜底、详情、目录、分类、排行、段评表情。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
@@ -29,7 +29,7 @@ fn encode_uri(path: &str) -> String {
     out
 }
 
-async fn web_request(path: &str) -> R<(String, reqwest::header::HeaderMap)> {
+pub(crate) async fn web_request(path: &str) -> R<(String, reqwest::header::HeaderMap)> {
     let cookie = format!("novel_web_id={}", rand::thread_rng().gen::<u64>());
     let url = format!("{WEB_HOST}{}", encode_uri(path));
     let res = Req::get(&url)
@@ -68,7 +68,7 @@ fn extract_state(html: &str) -> Option<Value> {
     serde_json::from_str(&raw).ok()
 }
 
-fn normalize_web_book(raw: &Value) -> Option<Value> {
+pub(crate) fn normalize_web_book(raw: &Value) -> Option<Value> {
     if !truthy(raw) {
         return None;
     }
@@ -87,7 +87,7 @@ fn normalize_web_book(raw: &Value) -> Option<Value> {
     }))
 }
 
-fn empty_result() -> Value {
+pub(crate) fn empty_result() -> Value {
     json!({ "books": [], "total": 0, "hasMore": false })
 }
 
@@ -355,52 +355,6 @@ pub async fn get_ranking(rank_id: &str, page: i64) -> Value {
     run.await.unwrap_or_else(|e| {
         eprintln!("Ranking error: {e}");
         empty_result()
-    })
-}
-
-// 官网首页的推荐模块（服务端渲染，文字是明文）
-const RECOMMEND_SECTIONS: [(&str, &str); 4] =
-    [("weekList", "本周推荐"), ("editorList", "编辑推荐"), ("boyList", "男频精选"), ("girlList", "女频精选")];
-
-// 首页推荐的内存缓存：启动时预取，前端进首页时直接命中；10 分钟后重新抓取。
-// 用异步锁把抓取期间的并发请求排在一起，前端来得比预取快时等同一次结果，不重复抓
-const RECOMMEND_TTL: Duration = Duration::from_secs(600);
-static RECOMMEND_CACHE: tokio::sync::Mutex<Option<(Instant, Value)>> = tokio::sync::Mutex::const_new(None);
-
-pub async fn get_recommend() -> Value {
-    let mut cache = RECOMMEND_CACHE.lock().await;
-    if let Some((at, v)) = cache.as_ref() {
-        if at.elapsed() < RECOMMEND_TTL {
-            return v.clone();
-        }
-    }
-    let fresh = fetch_recommend().await;
-    if fresh.as_array().is_some_and(|a| !a.is_empty()) {
-        *cache = Some((Instant::now(), fresh.clone()));
-    }
-    fresh
-}
-
-async fn fetch_recommend() -> Value {
-    let run = async {
-        let (html, _) = web_request("/").await?;
-        let state = extract_state(&html).unwrap_or(Value::Null);
-        let home = &state["home"];
-        let sections: Vec<Value> = RECOMMEND_SECTIONS
-            .iter()
-            .map(|(key, title)| {
-                let books: Vec<Value> =
-                    home[*key].as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().filter_map(normalize_web_book).collect();
-                (title, books)
-            })
-            .filter(|(_, books)| !books.is_empty())
-            .map(|(title, books)| json!({ "title": title, "books": books }))
-            .collect();
-        Ok::<Value, String>(Value::Array(sections))
-    };
-    run.await.unwrap_or_else(|e| {
-        eprintln!("Recommend error: {e}");
-        json!([])
     })
 }
 
