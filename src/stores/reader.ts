@@ -114,6 +114,8 @@ export const useReader = create<ReaderState>((set, get) => {
     loadChapters: async (bookId) => {
       set({ bookId, chapters: [], segments: [], currentId: '' });
       const chapters = await api.chapters(bookId);
+      // 等目录的这段时间里可能已经切到别的书了，别把旧数据盖上去
+      if (get().bookId !== bookId) return;
       set({ chapters });
     },
 
