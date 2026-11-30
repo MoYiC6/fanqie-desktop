@@ -7,6 +7,7 @@ mod chapters;
 mod crypto;
 mod fontdecode;
 mod moyu;
+mod offline;
 mod rank;
 mod store;
 mod updater;
@@ -42,12 +43,20 @@ async fn api_search(api: Api<'_>, query: String, page: Option<i64>) -> R<Value> 
 
 #[tauri::command]
 async fn api_book_detail(book_id: String) -> R<Value> {
-    Ok(webapi::get_book_detail(&book_id).await)
+    let detail = webapi::get_book_detail(&book_id).await;
+    // 断网时，下载过离线的书用当时存下的详情
+    Ok(if detail.is_null() { offline::detail(&book_id).unwrap_or(detail) } else { detail })
 }
 
 #[tauri::command]
 async fn api_chapters(book_id: String) -> R<Value> {
-    let chapters = webapi::get_chapters(&book_id).await;
+    let mut chapters = webapi::get_chapters(&book_id).await;
+    // 断网时，下载过离线的书用当时存下的目录
+    if chapters.as_array().map_or(true, |a| a.is_empty()) {
+        if let Some(c) = offline::catalog(&book_id) {
+            chapters = c;
+        }
+    }
     let ids = chapters.as_array().map(|a| a.iter().map(|c| str_of(&c["id"])).collect()).unwrap_or_default();
     chapters::register_book(&book_id, ids);
     Ok(chapters)
@@ -63,6 +72,32 @@ async fn api_chapter_content(api: Api<'_>, item_id: String) -> R<Value> {
             Ok(webapi::get_chapter_content(&item_id).await)
         }
     }
+}
+
+// ---------------------------------------------------------------- 离线下载
+#[tauri::command]
+async fn offline_start(api: Api<'_>, book_id: String) -> R<Value> {
+    offline::start(api.inner().clone(), &book_id).await
+}
+
+#[tauri::command]
+async fn offline_pause(book_id: String) -> R<Value> {
+    Ok(offline::pause(&book_id))
+}
+
+#[tauri::command]
+async fn offline_delete(book_id: String) -> R<()> {
+    offline::delete(&book_id)
+}
+
+#[tauri::command]
+async fn offline_status(book_id: String) -> R<Value> {
+    Ok(offline::status(&book_id))
+}
+
+#[tauri::command]
+async fn offline_list() -> R<Value> {
+    Ok(offline::list())
 }
 
 // ---------------------------------------------------------------- 段评
@@ -413,6 +448,11 @@ macro_rules! handlers {
             api_book_detail,
             api_chapters,
             api_chapter_content,
+            offline_start,
+            offline_pause,
+            offline_delete,
+            offline_status,
+            offline_list,
             comment_stats,
             comment_list,
             comment_replies,
@@ -533,7 +573,8 @@ mod ipc_test {
         // 命令 → 第一个必填参数（前端传的名字）
         let first_required = [
             ("api_search", "query"), ("api_book_detail", "bookId"), ("api_chapters", "bookId"),
-            ("api_chapter_content", "itemId"), ("comment_stats", "itemId"), ("comment_list", "itemId"),
+            ("api_chapter_content", "itemId"), ("offline_start", "bookId"), ("offline_pause", "bookId"),
+            ("offline_delete", "bookId"), ("offline_status", "bookId"), ("comment_stats", "itemId"), ("comment_list", "itemId"),
             ("comment_replies", "commentId"), ("comment_add", "itemId"), ("comment_reply", "itemId"),
             ("comment_digg", "bookId"), ("audio_tones", "bookId"), ("audio_play_info", "itemId"),
             ("audio_timepoints", "bookId"), ("audio_narration", "bookId"),

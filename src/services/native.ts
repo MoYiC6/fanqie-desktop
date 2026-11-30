@@ -15,6 +15,11 @@ export const native: NativeAPI = {
   bookDetail: (bookId) => call('api_book_detail', { bookId }),
   chapters: (bookId) => call('api_chapters', { bookId }),
   chapterContent: (itemId) => call('api_chapter_content', { itemId }),
+  offlineStart: (bookId) => call('offline_start', { bookId }),
+  offlinePause: (bookId) => call('offline_pause', { bookId }),
+  offlineDelete: (bookId) => call('offline_delete', { bookId }),
+  offlineStatus: (bookId) => call('offline_status', { bookId }),
+  offlineList: () => call('offline_list'),
   commentStats: (itemId) => call('comment_stats', { itemId }),
   commentList: (itemId, bookId, paraIndex, cursor, sort) =>
     call('comment_list', { itemId, bookId, paraIndex, cursor, sort }),

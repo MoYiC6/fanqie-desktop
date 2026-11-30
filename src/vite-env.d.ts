@@ -6,6 +6,14 @@ interface NativeAPI {
   bookDetail(bookId: string): Promise<import('./types').Book | null>;
   chapters(bookId: string): Promise<import('./types').Chapter[]>;
   chapterContent(itemId: string): Promise<import('./types').ChapterContent>;
+  /** 开始或继续离线下载整本书，后台进行，立刻返回当前状态 */
+  offlineStart(bookId: string): Promise<import('./types').OfflineItem>;
+  offlinePause(bookId: string): Promise<import('./types').OfflineItem | null>;
+  /** 删除这本书的离线文件 */
+  offlineDelete(bookId: string): Promise<void>;
+  /** 没下载过返回 null */
+  offlineStatus(bookId: string): Promise<import('./types').OfflineItem | null>;
+  offlineList(): Promise<import('./types').OfflineItem[]>;
   commentStats(itemId: string): Promise<Record<string, number>>;
   commentList(itemId: string, bookId: string, paraIndex: number, cursor?: string, sort?: number): Promise<import('./types').CommentPage>;
   commentReplies(commentId: string, cursor?: string): Promise<import('./types').ReplyPage>;

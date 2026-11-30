@@ -176,6 +176,26 @@ export interface ReplyPage {
   hasMore: boolean;
 }
 
+/** 一本书的离线下载状态 */
+export interface OfflineItem {
+  bookId: string;
+  title: string;
+  author: string;
+  cover: string;
+  /** paused 也包括上次没下完就退出了的 */
+  state: 'downloading' | 'paused' | 'done' | 'error';
+  /** 要下的章节数 */
+  total: number;
+  /** 已存到本地的章节数 */
+  done: number;
+  /** 取不到正文的章数（多半是没买的付费章） */
+  failed: number;
+  /** 0~100，按 done / total 算 */
+  percent: number;
+  error: string;
+  updatedAt: number;
+}
+
 /** 摸鱼窗口的位置大小和外观；opacity 是底色不透明度 0~0.6，color 是文字颜色 */
 export interface MoyuPrefs {
   bounds: { x: number; y: number; width: number; height: number } | null;

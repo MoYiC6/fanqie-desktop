@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { useBookshelf } from '@/stores/bookshelf';
 import { useAccount } from '@/stores/account';
+import { useOffline } from '@/stores/offline';
 import * as api from '@/services/api';
 import type { BookshelfItem } from '@/types';
 
@@ -10,6 +11,7 @@ import type { BookshelfItem } from '@/types';
 const TABS = [
   { key: 'shelf', label: '书架' },
   { key: 'history', label: '历史' },
+  { key: 'offline', label: '离线' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
@@ -76,6 +78,15 @@ export default function Bookshelf() {
   // 当前账号放进 ref：同步途中退出或换号时，丢掉旧账号的结果
   const uidRef = useRef('');
   const uid = user?.id ?? '';
+  const offline = useOffline();
+
+  useEffect(() => {
+    // 离线列表读的是本地文件，切进来时刷一遍；有书在下载时 store 自己会轮询
+    const store = useOffline.getState();
+    if (tab === 'offline') store.refresh();
+    else store.ensure();
+  }, [tab]);
+
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
@@ -141,7 +152,7 @@ export default function Bookshelf() {
     });
   }, [hist, items]);
 
-  const tabCount: Partial<Record<Tab, number>> = { shelf: items.length, history: hist.length };
+  const tabCount: Partial<Record<Tab, number>> = { shelf: items.length, history: hist.length, offline: offline.items.length };
 
   const tabs = (
     <div className="category-tabs shelf-tabs">
@@ -182,6 +193,83 @@ export default function Bookshelf() {
       }}
     />
   );
+
+  // 卡片右上角的离线角标：下载中显示百分比，下完显示「离线」
+  const offlineBadge = (bookId: string) => {
+    const it = offline.map[bookId];
+    if (it?.state === 'downloading') return <span className="offline-badge downloading">{it.percent}%</span>;
+    if (it?.state === 'done') return <span className="offline-badge">离线</span>;
+    return null;
+  };
+
+  // ---------- 离线 ----------
+  // 下到本地的书：正文和目录都存在本地，断网也能打开
+  if (tab === 'offline') {
+    const doneCount = offline.items.filter((it) => it.state === 'done').length;
+    const stateText = { downloading: '下载中', paused: '已暂停', done: '已下载', error: '出错' } as const;
+    return (
+      <div>
+        <div className="shelf-header">
+          <h1 className="page-title">离线书籍</h1>
+          <span className="offline-summary">
+            {offline.items.length === 0 ? '还没有下载的书' : `${doneCount} 本已下载完成，共 ${offline.items.length} 本`}
+          </span>
+        </div>
+        {tabs}
+        {!offline.loaded ? (
+          skeleton
+        ) : offline.items.length === 0 ? (
+          <div className="empty-state">
+            <p>还没有离线书籍</p>
+            <p>在书籍详情页点「下载离线」，整本正文会存到本地，断网也能读</p>
+          </div>
+        ) : (
+          <div className="book-grid">
+            {offline.items.map((it) => (
+              <div key={it.bookId} className="book-card bookshelf-card" onClick={() => nav(`/book/${it.bookId}`)}>
+                <button
+                  className="bookshelf-remove"
+                  title="删除离线文件"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    offline.remove(it.bookId).catch(() => {});
+                  }}
+                >
+                  ×
+                </button>
+                {offlineBadge(it.bookId)}
+                {it.cover ? (
+                  <img
+                    className="book-cover"
+                    src={it.cover}
+                    alt={it.title}
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div className="offline-cover">
+                    <span>{it.title.slice(0, 1) || '书'}</span>
+                  </div>
+                )}
+                <div className="book-title" title={it.title}>{it.title || it.bookId}</div>
+                <div className="book-author">
+                  {stateText[it.state]}
+                  {it.failed > 0 && it.state !== 'downloading' ? ` · ${it.failed} 章未取到` : ''}
+                </div>
+                <div className="offline-track">
+                  <div className="offline-fill" style={{ width: `${it.percent}%` }} />
+                </div>
+                <div className="bookshelf-progress">
+                  {it.done} / {it.total} 章 · {it.percent}%
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // ---------- 历史 ----------
   if (tab === 'history') {
@@ -248,6 +336,7 @@ export default function Bookshelf() {
             <div className="book-grid">
               {histView.map((item) => (
                 <div key={item.book.id} className="book-card bookshelf-card" onClick={() => openItem(item)}>
+                  {offlineBadge(item.book.id)}
                   {cover(item)}
                   <div className="book-title" title={item.book.title}>{item.book.title}</div>
                   <div className="book-author">{item.book.author}</div>
@@ -303,6 +392,7 @@ export default function Bookshelf() {
               >
                 ×
               </button>
+              {offlineBadge(item.book.id)}
               {cover(item)}
               <div className="book-title" title={item.book.title}>{item.book.title}</div>
               <div className="book-author">{item.book.author}</div>

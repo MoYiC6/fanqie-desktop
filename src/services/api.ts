@@ -20,6 +20,11 @@ const fallback: NativeAPI = {
   bookDetail: noopNull,
   chapters: noopArr,
   chapterContent: () => Promise.resolve({ content: '', fontCss: '' }),
+  offlineStart: () => Promise.reject(new Error('请在桌面客户端中下载离线')),
+  offlinePause: noopNull,
+  offlineDelete: () => Promise.resolve(),
+  offlineStatus: noopNull,
+  offlineList: noopArr,
   commentStats: () => Promise.resolve({}),
   commentList: () => Promise.resolve({ comments: [], cursor: '', hasMore: false, total: 0 }),
   commentReplies: () => Promise.resolve({ replies: [], cursor: '', hasMore: false }),
@@ -79,6 +84,11 @@ export const search = api.search.bind(api);
 export const bookDetail = api.bookDetail.bind(api);
 export const chapters = api.chapters.bind(api);
 export const chapterContent = api.chapterContent.bind(api);
+export const offlineStart = api.offlineStart.bind(api);
+export const offlinePause = api.offlinePause.bind(api);
+export const offlineDelete = api.offlineDelete.bind(api);
+export const offlineStatus = api.offlineStatus.bind(api);
+export const offlineList = api.offlineList.bind(api);
 export const commentStats = api.commentStats.bind(api);
 export const commentList = api.commentList.bind(api);
 export const commentReplies = api.commentReplies.bind(api);
