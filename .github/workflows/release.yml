@@ -17,11 +17,11 @@ jobs:
           - os: macos-latest
             label: mac-arm64
             triple: aarch64-apple-darwin
-            bundles: dmg
+            bundles: app,dmg
           - os: macos-latest
             label: mac-x64
             triple: x86_64-apple-darwin
-            bundles: dmg
+            bundles: app,dmg
           - os: windows-latest
             label: win-x64
             triple: ''
@@ -67,8 +67,12 @@ jobs:
             exit 1
           fi
 
+      # 用 Tauri 更新密钥给更新包签名（生成 .sig），应用自动更新时用 tauri.conf.json 里的公钥校验
       - name: 打包
         shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ -n "${{ matrix.triple }}" ]; then
             npx tauri build --bundles ${{ matrix.bundles }} --target ${{ matrix.triple }}
@@ -90,8 +94,18 @@ jobs:
           found=0
           for f in "$bundle"/*/*.dmg "$bundle"/*/*.exe "$bundle"/*/*.AppImage; do
             [ -f "$f" ] || continue
-            cp "$f" "out/fanqie-desktop-${version}-${{ matrix.label }}.${f##*.}"
+            dest="out/fanqie-desktop-${version}-${{ matrix.label }}.${f##*.}"
+            cp "$f" "$dest"
+            # Windows 安装包和 AppImage 本身就是更新包，旁边有签名
+            if [ -f "$f.sig" ]; then cp "$f.sig" "$dest.sig"; fi
             found=1
+          done
+          # macOS 的更新包是把 .app 打成的 tar.gz
+          for f in "$bundle"/macos/*.app.tar.gz; do
+            [ -f "$f" ] || continue
+            dest="out/fanqie-desktop-${version}-${{ matrix.label }}.app.tar.gz"
+            cp "$f" "$dest"
+            cp "$f.sig" "$dest.sig"
           done
           [ "$found" = 1 ] || { echo "没有找到安装包：$bundle"; exit 1; }
           ls -lh out
@@ -113,6 +127,9 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: 生成自动更新清单 latest.json
+        run: node .github/scripts/latest-json.mjs artifacts "$GITHUB_REF_NAME"
 
       - name: 发布 Release
         env:

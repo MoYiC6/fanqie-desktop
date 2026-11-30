@@ -1,29 +1,24 @@
-//! 启动时从 GitHub Release 检查更新：发现新版本就提示，确认后打开下载页。
-//! 安装包没有代码签名，各平台都不做静默替换，由用户手动下载安装。
+//! 启动时检查更新：读 GitHub Release 上的 latest.json（发版流程生成），有新版本就询问，
+//! 确认后在后台下载、校验签名并安装，装好再问要不要重启。Windows 安装器会自己退出应用。
+//! 更新包用 Tauri 的更新密钥签名（公钥在 tauri.conf.json），和系统代码签名无关；安装包仍没有代码签名。
 
-use serde_json::Value;
 use tauri::AppHandle;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::UpdaterExt;
 
-use crate::util::Req;
-
-const API: &str = "https://api.github.com/repos/MoYiC6/fanqie-desktop/releases/latest";
 const RELEASES: &str = "https://github.com/MoYiC6/fanqie-desktop/releases/latest";
 
-fn parse_version(v: &str) -> Vec<u64> {
-    v.trim_start_matches('v').split('.').map(|p| p.split(|c: char| !c.is_ascii_digit()).next().unwrap_or("").parse().unwrap_or(0)).collect()
-}
-
-fn is_newer(latest: &str, current: &str) -> bool {
-    let (a, b) = (parse_version(latest), parse_version(current));
-    for i in 0..a.len().max(b.len()) {
-        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
-        if x != y {
-            return x > y;
-        }
-    }
-    false
+async fn ask(app: &AppHandle, title: String, message: String, ok: &str, cancel: &str) -> bool {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .message(message)
+        .title(title)
+        .buttons(MessageDialogButtons::OkCancelCustom(ok.into(), cancel.into()))
+        .show(move |ok| {
+            let _ = tx.send(ok);
+        });
+    rx.await.unwrap_or(false)
 }
 
 pub fn check(app: AppHandle) {
@@ -31,42 +26,33 @@ pub fn check(app: AppHandle) {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        let current = app.package_info().version.to_string();
-        let res = Req::get(API)
-            .header("User-Agent", "fanqie-desktop")
-            .header("Accept", "application/vnd.github+json")
-            .timeout(15)
-            .send()
-            .await;
-        let Ok(res) = res else { return };
-        let Ok(release) = serde_json::from_slice::<Value>(&res.body) else { return };
-        let tag = release["tag_name"].as_str().unwrap_or("");
-        if tag.is_empty() || !is_newer(tag, &current) {
+        // 没网、清单还没发布（老版本没有 latest.json）都静默跳过，下次启动再查
+        let Ok(updater) = app.updater() else { return };
+        let Ok(Some(update)) = updater.check().await else { return };
+        let version = update.version.clone();
+        let current = update.current_version.clone();
+        if !ask(
+            &app,
+            format!("发现新版本 v{version}"),
+            format!("当前版本 v{current}。更新会在后台下载并安装，装好后提示重启。"),
+            "立即更新",
+            "稍后",
+        )
+        .await
+        {
             return;
         }
-        let version = tag.trim_start_matches('v').to_string();
-        let handle = app.clone();
-        app.dialog()
-            .message(format!("当前版本 v{current}，前往 GitHub 下载新版安装包。"))
-            .title(format!("发现新版本 v{version}"))
-            .buttons(MessageDialogButtons::OkCancelCustom("去下载".into(), "稍后".into()))
-            .show(move |ok| {
-                if ok {
-                    let _ = handle.opener().open_url(RELEASES, None::<&str>);
+        match update.download_and_install(|_, _| {}, || {}).await {
+            Ok(()) => {
+                if ask(&app, "更新已安装".into(), format!("v{version} 已装好，重启应用后生效。"), "立即重启", "稍后").await {
+                    app.restart();
                 }
-            });
+            }
+            Err(e) => {
+                if ask(&app, "自动更新失败".into(), format!("{e}\n\n可以去 GitHub 手动下载新版安装包。"), "去下载", "关闭").await {
+                    let _ = app.opener().open_url(RELEASES, None::<&str>);
+                }
+            }
+        }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_newer;
-
-    #[test]
-    fn 版本比较() {
-        assert!(is_newer("v1.0.1", "1.0.0"));
-        assert!(is_newer("v1.10.0", "1.9.9"));
-        assert!(!is_newer("v1.0.0", "1.0.0"));
-        assert!(!is_newer("v0.9.9", "1.0.0"));
-    }
 }
