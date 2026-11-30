@@ -36,6 +36,8 @@ interface NativeAPI {
   getUser(): Promise<import('./types').FanqieUser | null>;
   logout(): Promise<void>;
   getCloudShelf(): Promise<import('./types').BookshelfItem[]>;
+  /** 番茄账号的阅读历史（含没加入书架、只点开过封面的书），按阅读时间倒序；lastReadChapterId 为空即书封页 */
+  getReadHistory(): Promise<import('./types').BookshelfItem[]>;
   addToCloudShelf(bookId: string): Promise<void>;
   removeFromCloudShelf(bookId: string): Promise<void>;
   updateCloudProgress(bookId: string, itemId: string, index: number, progress: number): Promise<void>;

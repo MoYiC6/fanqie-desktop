@@ -46,6 +46,7 @@ export const native: NativeAPI = {
   getUser: () => call('account_get_user'),
   logout: () => call('account_logout'),
   getCloudShelf: () => call('account_get_cloud_shelf'),
+  getReadHistory: () => call('account_history'),
   addToCloudShelf: (bookId) => call('account_add_to_cloud_shelf', { bookId }),
   removeFromCloudShelf: (bookId) => call('account_remove_from_cloud_shelf', { bookId }),
   updateCloudProgress: (bookId, itemId, index, progress) =>

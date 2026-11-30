@@ -1511,6 +1511,112 @@ body {
   cursor: default;
 }
 
+/* 书架页的选项卡：跟分类标签同一套观感，数量以角标跟在名字后面 */
+.shelf-tabs {
+  margin: 14px 0 18px;
+}
+
+.tab-count {
+  margin-left: 6px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+/* 历史里只点开过封面、没读正文的书 */
+.bookshelf-progress.cover-only {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+/* ---------- 历史同步横幅 ---------- */
+.sync-banner {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+
+.sync-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: sync-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes sync-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.sync-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-track {
+  margin-top: 9px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.sync-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.18s linear;
+}
+
+.sync-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ---------- 骨架卡片 ---------- */
+.skeleton-card {
+  cursor: default;
+  animation: skeleton-fade 1.4s ease-in-out infinite;
+}
+
+.skeleton-card:hover {
+  transform: none;
+}
+
+.skeleton-cover {
+  width: 100%;
+  aspect-ratio: 3/4;
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.skeleton-line {
+  height: 12px;
+  margin-top: 10px;
+  border-radius: 6px;
+  background: var(--bg-card);
+}
+
+.skeleton-line.short {
+  width: 55%;
+}
+
+@keyframes skeleton-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
 .vip-badge {
   flex-shrink: 0;
   padding: 1px 6px;

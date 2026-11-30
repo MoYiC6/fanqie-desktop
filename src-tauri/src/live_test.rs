@@ -88,3 +88,36 @@ fn live_榜单() {
         println!("推荐榜连拉两次相同：{}", a == b);
     });
 }
+
+/// 需要已登录：复制正式数据目录里的 account.json 到临时目录再测，不碰原文件
+#[test]
+#[ignore]
+fn live_阅读历史() {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let src = std::path::Path::new(&home).join("Library/Application Support/com.fanqie.desktop/data/account.json");
+    if !src.exists() {
+        println!("没有登录过的账号，跳过");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("fanqie-live-history-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    std::fs::copy(src, dir.join("data/account.json")).unwrap();
+    util::init_root(dir.clone());
+    tauri::async_runtime::block_on(async {
+        let shelf = crate::account::get_cloud_shelf().await.expect("云书架");
+        let shelf_ids: std::collections::HashSet<String> = shelf.as_array().unwrap().iter().map(|i| str_of(&i["book"]["id"])).collect();
+        let hist = crate::account::get_read_history().await.expect("阅读历史");
+        let list = hist.as_array().unwrap();
+        let off_shelf = list.iter().filter(|i| !shelf_ids.contains(&str_of(&i["book"]["id"]))).count();
+        let cover_only = list.iter().filter(|i| str_of(&i["lastReadChapterId"]).is_empty()).count();
+        let untitled = list.iter().filter(|i| str_of(&i["book"]["title"]).is_empty()).count();
+        println!("书架 {} 本；历史 {} 本，其中不在书架 {off_shelf}、书封页 {cover_only}、缺书名 {untitled}", shelf_ids.len(), list.len());
+        for i in list.iter().take(5) {
+            println!("  {} | {} | {}", i["book"]["title"], i["lastReadChapterTitle"], i["updatedAt"]);
+        }
+        let times: Vec<String> = list.iter().map(|i| str_of(&i["updatedAt"])).collect();
+        assert!(times.windows(2).all(|w| w[0] >= w[1]), "历史没按阅读时间倒序");
+        assert!(!list.is_empty() && untitled == 0);
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}

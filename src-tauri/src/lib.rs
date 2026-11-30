@@ -250,13 +250,28 @@ async fn account_logout() -> R<()> {
 #[tauri::command]
 async fn account_get_cloud_shelf() -> R<Value> {
     let mut shelf = account::get_cloud_shelf().await?;
-    let Some(items) = shelf.as_array_mut() else { return Ok(shelf) };
+    enrich_books(&mut shelf).await;
+    Ok(shelf)
+}
 
-    // 书架详情接口不带作者：先用本地缓存，缺的再并发查网页详情补全；失败不影响书架本身
-    let cached: HashMap<String, Value> = store::get_bookshelf()
-        .as_array()
-        .map(|a| a.iter().map(|i| (str_of(&i["book"]["id"]), i["book"].clone())).collect())
-        .unwrap_or_default();
+/// 阅读历史：含没加入书架、只点开过封面的书，按阅读时间倒序
+#[tauri::command]
+async fn account_history() -> R<Value> {
+    let mut list = account::get_read_history().await?;
+    enrich_books(&mut list).await;
+    Ok(list)
+}
+
+/// 网页详情里查到的作者等字段，本次运行内记住：历史一次上百本，每次同步都重查书页太慢
+static AUTHOR_MEMO: std::sync::Mutex<Option<HashMap<String, Value>>> = std::sync::Mutex::new(None);
+
+/// 书架详情接口不带作者：先用本地书架与已查过的缓存，缺的再并发查网页详情补全；失败不影响列表本身
+async fn enrich_books(list: &mut Value) {
+    let Some(items) = list.as_array_mut() else { return };
+    let mut cached: HashMap<String, Value> = AUTHOR_MEMO.lock().unwrap().clone().unwrap_or_default();
+    if let Some(a) = store::get_bookshelf().as_array() {
+        cached.extend(a.iter().map(|i| (str_of(&i["book"]["id"]), i["book"].clone())));
+    }
     for item in items.iter_mut() {
         let book = &mut item["book"];
         let Some(c) = cached.get(&str_of(&book["id"])) else { continue };
@@ -298,6 +313,8 @@ async fn account_get_cloud_shelf() -> R<Value> {
         let _ = w.await;
     }
     let details = details.lock().await;
+    let mut memo = AUTHOR_MEMO.lock().unwrap();
+    let memo = memo.get_or_insert_with(HashMap::new);
     for item in items.iter_mut() {
         let book = &mut item["book"];
         let Some(d) = details.get(&str_of(&book["id"])) else { continue };
@@ -307,9 +324,8 @@ async fn account_get_cloud_shelf() -> R<Value> {
                 book[k] = if truthy(&d[k]) { d[k].clone() } else if k == "wordCount" { json!(0) } else { json!("") };
             }
         }
+        memo.insert(str_of(&book["id"]), json!({ "author": d["author"], "category": d["category"], "wordCount": d["wordCount"] }));
     }
-    drop(details);
-    Ok(shelf)
 }
 
 #[tauri::command]
@@ -429,6 +445,7 @@ macro_rules! handlers {
             account_get_user,
             account_logout,
             account_get_cloud_shelf,
+            account_history,
             account_add_to_cloud_shelf,
             account_remove_from_cloud_shelf,
             account_update_cloud_progress,

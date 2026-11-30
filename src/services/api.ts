@@ -45,6 +45,7 @@ const fallback: NativeAPI = {
   getUser: noopNull,
   logout: () => Promise.resolve(),
   getCloudShelf: noopArr,
+  getReadHistory: noopArr,
   addToCloudShelf: () => Promise.resolve(),
   removeFromCloudShelf: () => Promise.resolve(),
   updateCloudProgress: () => Promise.resolve(),
@@ -106,6 +107,7 @@ export const checkQrcode = api.checkQrcode.bind(api);
 export const getUser = api.getUser.bind(api);
 export const logout = api.logout.bind(api);
 export const getCloudShelf = api.getCloudShelf.bind(api);
+export const getReadHistory = api.getReadHistory.bind(api);
 export const addToCloudShelf = api.addToCloudShelf.bind(api);
 export const removeFromCloudShelf = api.removeFromCloudShelf.bind(api);
 export const updateCloudProgress = api.updateCloudProgress.bind(api);
