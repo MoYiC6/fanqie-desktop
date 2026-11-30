@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import * as api from '@/services/api';
+import { loadCatalog, peekCatalog } from '@/services/catalog';
 import { useBookshelf } from '@/stores/bookshelf';
 import type { Book, Chapter } from '@/types';
 
@@ -17,12 +17,31 @@ export default function BookDetail() {
 
   useEffect(() => {
     if (!id) return;
-    setLoading(true);
-    Promise.all([api.bookDetail(id), api.chapters(id)]).then(([b, chs]) => {
-      setBook(b);
-      setChapters(chs);
+    let alive = true;
+
+    // 缓存命中就直接铺出来，不再进 loading 态（阅读页也会往同一个缓存里写）
+    const hit = peekCatalog(id);
+    if (hit) {
+      setBook(hit.book);
+      setChapters(hit.chapters);
       setLoading(false);
-    });
+    } else {
+      setLoading(true);
+      loadCatalog(id)
+        .then((entry) => {
+          if (!alive) return;
+          setBook(entry.book);
+          setChapters(entry.chapters);
+          setLoading(false);
+        })
+        .catch(() => {
+          if (alive) setLoading(false);
+        });
+    }
+
+    return () => {
+      alive = false;
+    };
   }, [id]);
 
   if (loading) return <div className="loading">加载中...</div>;
