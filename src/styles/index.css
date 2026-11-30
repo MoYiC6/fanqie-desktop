@@ -877,6 +877,57 @@ body {
   pointer-events: none;
 }
 
+.detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.detail-back:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.detail-skeleton {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 32px;
+  animation: skeleton-fade 1.4s ease-in-out infinite;
+}
+
+.detail-skeleton .skeleton-cover {
+  width: 180px;
+  flex-shrink: 0;
+}
+
+.detail-skeleton-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.detail-skeleton-info .skeleton-line {
+  margin-top: 0;
+}
+
+.skeleton-line.big {
+  height: 20px;
+  width: 60%;
+}
+
 .detail-header {
   display: flex;
   gap: 24px;

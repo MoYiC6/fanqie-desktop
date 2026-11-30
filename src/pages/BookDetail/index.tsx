@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { CloudDownloadOutlined, DeleteOutlined, PauseOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, CloudDownloadOutlined, DeleteOutlined, PauseOutlined } from '@ant-design/icons';
 import { loadCatalog, peekCatalog } from '@/services/catalog';
 import { useBookshelf } from '@/stores/bookshelf';
 import { useOffline } from '@/stores/offline';
 import type { Book, Chapter } from '@/types';
+
+// 从正文退回来要落在原来的位置，别又滚到顶部
+const scrollMemo = new Map<string, number>();
 
 export default function BookDetail() {
   const { id } = useParams<{ id: string }>();
@@ -21,6 +24,7 @@ export default function BookDetail() {
   const [offlineErr, setOfflineErr] = useState('');
 
   const inShelf = id ? isInShelf(id) : false;
+  const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     useOffline.getState().ensure();
@@ -55,8 +59,56 @@ export default function BookDetail() {
     };
   }, [id]);
 
-  if (loading) return <div className="loading">加载中...</div>;
-  if (!book) return <div className="empty-state"><p>书籍不存在</p></div>;
+  // 页面在布局的 .content 里滚动：内容铺好后恢复上次位置，滚动时记下
+  useEffect(() => {
+    if (loading || !id) return;
+    const el = contentRef.current?.closest('.content') as HTMLElement | null;
+    if (!el) return;
+    const saved = scrollMemo.get(id);
+    if (saved) el.scrollTop = saved;
+    const onScroll = () => scrollMemo.set(id, el.scrollTop);
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [id, loading]);
+
+  // 站内来过就后退，直接从链接进来的退到发现页
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof idx === 'number' && idx > 0) nav(-1);
+    else nav('/');
+  };
+
+  const backBar = (
+    <button className="detail-back" onClick={goBack}>
+      <ArrowLeftOutlined /> 返回
+    </button>
+  );
+
+  if (loading) {
+    return (
+      <div>
+        {backBar}
+        <div className="detail-skeleton">
+          <div className="skeleton-cover" />
+          <div className="detail-skeleton-info">
+            <div className="skeleton-line big" />
+            <div className="skeleton-line short" />
+            <div className="skeleton-line" />
+            <div className="skeleton-line" />
+            <div className="skeleton-line short" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!book) {
+    return (
+      <div>
+        {backBar}
+        <div className="empty-state"><p>书籍不存在</p></div>
+      </div>
+    );
+  }
 
   const runOffline = (action: (bookId: string) => Promise<void>) => {
     setOfflineErr('');
@@ -136,7 +188,8 @@ export default function BookDetail() {
   };
 
   return (
-    <div>
+    <div ref={contentRef}>
+      {backBar}
       <div className="detail-header">
         <img className="detail-cover" src={book.cover || undefined} alt={book.title} />
         <div className="detail-info">
