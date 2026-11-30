@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::appapi::{parse_chapter_xhtml, AppApi};
 use crate::offline;
-use crate::util::{chapter_cache_dir, R};
+use crate::util::{chapter_cache_dir, str_of, R};
 
 /// 一次请求顺带取后面几章（接口单次最多 30 章）
 const PREFETCH: usize = 4;
@@ -24,6 +25,42 @@ pub struct ChapterData {
     pub content: String,
     #[serde(rename = "paraIdx")]
     pub para_idx: Vec<i64>,
+    /// 漫画章节按顺序的图片；小说为空，旧缓存里没有这个字段
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ComicImage>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ComicImage {
+    pub url: String,
+    pub width: i64,
+    pub height: i64,
+}
+
+/// 漫画章节的正文是一份图片清单 JSON：App 接口给 picInfos，网页给 skeleton（顺序）加 materials。
+/// 两边的签名地址都指向加密过的图片，而且几天后过期；按 md5 取 novel-pic 原图是明文、不过期，缓存里存它
+pub fn comic_images(text: &str) -> Option<Vec<ComicImage>> {
+    if !text.trim_start().starts_with('{') {
+        return None;
+    }
+    let v: Value = serde_json::from_str(text).ok()?;
+    let image = |d: &Value| {
+        let md5 = str_of(&d["md5"]);
+        (!md5.is_empty()).then(|| ComicImage {
+            url: format!("https://p3-novel.byteimg.com/origin/novel-pic/{md5}"),
+            width: d["width"].as_i64().unwrap_or(0),
+            height: d["height"].as_i64().unwrap_or(0),
+        })
+    };
+    let list: Vec<ComicImage> = match v["picInfos"].as_array() {
+        Some(a) => a.iter().filter_map(image).collect(),
+        None => v["skeleton"]["data"]
+            .as_array()?
+            .iter()
+            .filter_map(|s| image(&v["materials"][str_of(&s["elementInfo"])]["data"]))
+            .collect(),
+    };
+    (!list.is_empty()).then_some(list)
 }
 
 type Outcome = Option<Result<ChapterData, String>>;
@@ -98,12 +135,15 @@ fn write_cached(id: &str, data: &ChapterData) {
     }
 }
 
-fn to_data(xhtml: &str) -> Option<ChapterData> {
-    let ch = parse_chapter_xhtml(xhtml);
+fn to_data(text: &str) -> Option<ChapterData> {
+    if let Some(images) = comic_images(text) {
+        return Some(ChapterData { content: String::new(), para_idx: vec![], images });
+    }
+    let ch = parse_chapter_xhtml(text);
     if ch.paragraphs.is_empty() {
         None
     } else {
-        Some(ChapterData { content: ch.paragraphs.join("\n"), para_idx: ch.para_idx })
+        Some(ChapterData { content: ch.paragraphs.join("\n"), para_idx: ch.para_idx, images: vec![] })
     }
 }
 

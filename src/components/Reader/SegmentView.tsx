@@ -26,7 +26,7 @@ const SegmentView = memo(function SegmentView({ seg, fontStack, loggedIn, onComm
   /** 双击某段：从该段开始听书，只在听书时传入。点到按钮/链接时不触发，避免和段评双触发 */
   onStartListen?: (chapterId: string, para: number) => void;
 }) {
-  const { chapter, status, content, fontCss, paraIdx, commentStats } = seg;
+  const { chapter, status, content, fontCss, paraIdx, images, commentStats } = seg;
   const font = fontCss ? scopeFont(fontCss, chapter.id) : null;
   const listen = onStartListen && ((e: React.MouseEvent, para: number) => {
     if ((e.target as HTMLElement).closest('button, a')) return;
@@ -58,6 +58,21 @@ const SegmentView = memo(function SegmentView({ seg, fontStack, loggedIn, onComm
           </div>
         </div>
       )}
+      {/* 漫画：一张图一个锚点，data-para 是图的序号；宽高比先占位，恢复位置时不跳 */}
+      {status === 'ready' && images.map((im, i) => (
+        <img
+          key={i}
+          className="reader-comic reader-anchor"
+          data-ch={chapter.id}
+          data-para={i}
+          src={im.url}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          style={im.width && im.height ? { aspectRatio: `${im.width} / ${im.height}` } : undefined}
+        />
+      ))}
       {/* data-para 用原始行号：清洗掉空行后，段评段号和记住的位置仍能对上 */}
       {status === 'ready' && splitParagraphs(content).map(({ text, line: i }) => {
         const idx = paraIdx[i] ?? -1;

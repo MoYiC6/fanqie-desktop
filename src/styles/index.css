@@ -1679,6 +1679,16 @@ body {
   line-height: 16px;
 }
 
+/* 漫画：图片铺满正文宽度，上下相接；图片到达前按宽高比留出浅色占位 */
+.reader-comic {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  user-select: none;
+  background: var(--hover-bg);
+}
+
 /* 段评 */
 .reader-para {
   margin: 0 0 var(--para-spacing, 0.6em);

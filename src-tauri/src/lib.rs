@@ -66,7 +66,7 @@ async fn api_chapters(book_id: String) -> R<Value> {
 #[tauri::command]
 async fn api_chapter_content(api: Api<'_>, item_id: String) -> R<Value> {
     match chapters::get_chapter(api.inner().clone(), &item_id).await {
-        Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx })),
+        Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
         Err(e) => {
             eprintln!("App API 失败，回退 Web API: {e}");
             Ok(webapi::get_chapter_content(&item_id).await)

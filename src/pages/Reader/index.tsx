@@ -307,7 +307,7 @@ export default function Reader() {
       pendingRef.current = null;
       // 记下的那一行可能已被清洗掉（空行），取它之后的第一段
       const el = pending.para > 0
-        ? [...body.querySelectorAll<HTMLElement>(`[data-seg="${CSS.escape(first.chapter.id)}"] .reader-para`)]
+        ? [...body.querySelectorAll<HTMLElement>(`[data-seg="${CSS.escape(first.chapter.id)}"] :is(.reader-para, .reader-comic)`)]
           .find((p) => Number(p.dataset.para) >= pending.para) || null
         : null;
       body.scrollTop = el ? body.scrollTop + el.getBoundingClientRect().top - body.getBoundingClientRect().top : 0;

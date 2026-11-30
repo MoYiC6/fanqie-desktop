@@ -110,11 +110,19 @@ export interface QrcodeStatus {
   message?: string;
 }
 
-/** 章节正文；paraIdx 与 content 按行一一对应，是段评用的段落序号 */
+/** 漫画的一格图片；宽高用来在图片到达前占好位置，分页和恢复位置不会跳 */
+export interface ComicImage {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** 章节正文；paraIdx 与 content 按行一一对应，是段评用的段落序号。漫画章节没有文字，只有 images */
 export interface ChapterContent {
   content: string;
   fontCss: string;
   paraIdx?: number[];
+  images?: ComicImage[];
 }
 
 /** 听书音色：AI 朗读的 key 是音色 id，真人主播的 key 是 abook:有声书 id */

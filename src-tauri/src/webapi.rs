@@ -274,7 +274,14 @@ pub async fn get_chapter_content(item_id: &str) -> Value {
         let Some(chapter) = state.as_ref().map(|s| &s["reader"]["chapterData"]).filter(|c| truthy(c)) else {
             return Ok::<Value, String>(json!({ "content": "", "fontCss": "" }));
         };
-        let content = clean_content(&str_of(&chapter["content"]));
+        let raw = str_of(&chapter["content"]);
+        // 漫画章节是图片清单 JSON，连键名都套了反爬字体，解码后按图片返回
+        if raw.trim_start().starts_with('{') {
+            if let Some(images) = crate::chapters::comic_images(&decode_text(&raw)) {
+                return Ok(json!({ "content": "", "fontCss": "", "images": images }));
+            }
+        }
+        let content = clean_content(&raw);
         let header_css = headers.get("x-tt-zhal").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         let raw_css = if !header_css.is_empty() { header_css } else { str_of(&state.as_ref().unwrap()["common"]["css"]) };
         let font_css = inline_font_css(&raw_css).await;

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Chapter, ReaderSettings } from '@/types';
+import type { Chapter, ComicImage, ReaderSettings } from '@/types';
 import * as api from '@/services/api';
 import { loadChapters as catalogChapters } from '@/services/catalog';
 import { DEFAULT_SETTINGS, normalizeSettings } from '@/components/Reader/options';
@@ -11,6 +11,8 @@ export interface Segment {
   content: string;
   fontCss: string;
   paraIdx: number[];
+  /** 漫画章节的图片，小说为空 */
+  images: ComicImage[];
   commentStats: Record<string, number>;
   error?: string;
 }
@@ -19,6 +21,7 @@ interface ChapterData {
   content: string;
   fontCss: string;
   paraIdx: number[];
+  images: ComicImage[];
 }
 
 /** 当前章前后各保留几章，更远的从 DOM 卸载 */
@@ -37,8 +40,9 @@ function fetchChapter(id: string): Promise<ChapterData> {
     return hit;
   }
   const p = api.chapterContent(id).then((r) => {
-    if (!r.content) throw new Error('未能获取正文，可能需要登录或网络异常');
-    return { content: r.content, fontCss: r.fontCss || '', paraIdx: r.paraIdx || [] };
+    const images = r.images || [];
+    if (!r.content && !images.length) throw new Error('未能获取正文，可能需要登录或网络异常');
+    return { content: r.content, fontCss: r.fontCss || '', paraIdx: r.paraIdx || [], images };
   });
   // 失败的请求不留在缓存里，重试时重新发
   p.catch(() => cache.delete(id));
@@ -53,7 +57,7 @@ export function prefetchChapter(id: string): void {
 }
 
 const loadingSeg = (chapter: Chapter): Segment => ({
-  chapter, status: 'loading', content: '', fontCss: '', paraIdx: [], commentStats: {},
+  chapter, status: 'loading', content: '', fontCss: '', paraIdx: [], images: [], commentStats: {},
 });
 
 interface ReaderState {
