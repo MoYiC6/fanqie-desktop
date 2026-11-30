@@ -3,12 +3,14 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useReader, prefetchChapter } from '@/stores/reader';
 import { useBookshelf } from '@/stores/bookshelf';
 import { useAccount } from '@/stores/account';
-import { ConfigProvider, Popover, Slider } from 'antd';
+import { ConfigProvider, Popover, Slider, message } from 'antd';
 import {
-  CustomerServiceOutlined, FullscreenExitOutlined, FullscreenOutlined, UnorderedListOutlined,
+  CustomerServiceOutlined, FullscreenExitOutlined, FullscreenOutlined, InfoCircleOutlined,
+  StarFilled, StarOutlined, UnorderedListOutlined,
 } from '@ant-design/icons';
 import type { Bookmark, Chapter } from '@/types';
 import * as api from '@/services/api';
+import { loadCatalog } from '@/services/catalog';
 import CommentDrawer from '@/components/CommentDrawer';
 import SettingsPanel from '@/components/Reader/SettingsPanel';
 import TocDrawer from '@/components/Reader/TocDrawer';
@@ -63,6 +65,32 @@ export default function Reader() {
 
   const updateProgress = useBookshelf((s) => s.updateProgress);
   const savePosition = useBookshelf((s) => s.savePosition);
+  const addToShelf = useBookshelf((s) => s.add);
+  const removeFromShelf = useBookshelf((s) => s.remove);
+  // 只看这本书在不在架，别的书变动不触发重渲染
+  const inShelf = useBookshelf((s) => s.items.some((i) => i.book.id === bookId));
+
+  /** 顶栏的收藏按钮：不在架就取详情（目录缓存里通常已有）再加，在架就移除 */
+  const toggleShelf = async () => {
+    if (!bookId) return;
+    try {
+      if (inShelf) await removeFromShelf(bookId);
+      else {
+        const { book } = await loadCatalog(bookId);
+        if (!book) {
+          message.error('没取到书籍信息，稍后再试');
+          return;
+        }
+        await addToShelf(book);
+      }
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    // 云书架同步失败时 store 已经提示过并保持原状，只在真的变了时报成功
+    const now = useBookshelf.getState().items.some((i) => i.book.id === bookId);
+    if (now !== inShelf) message.success(now ? '已加入书架' : '已从书架移除');
+  };
 
   // 打开阅读页时记下书架上的章内位置。必须在挂载时取：之后换章会把它清零
   const restoreRef = useRef<{ chapterId: string; para: number } | null | undefined>(undefined);
@@ -483,6 +511,20 @@ export default function Reader() {
               <BookmarkIcon filled={marked} />
             </button>
             <button
+              className={`reader-tool${inShelf ? ' active' : ''}`}
+              title={inShelf ? '移出书架' : '加入书架'}
+              onClick={toggleShelf}
+            >
+              {inShelf ? <StarFilled /> : <StarOutlined />}
+            </button>
+            <button
+              className="reader-tool"
+              title="书籍详情"
+              onClick={() => bookId && nav(`/book/${bookId}`)}
+            >
+              <InfoCircleOutlined />
+            </button>
+            <button
               className="reader-tool"
               title="摸鱼：透明小窗只显示正文，⌥+Q 一键隐藏"
               onClick={() => {
@@ -632,12 +674,13 @@ export default function Reader() {
           <AudioBar
             bookId={bookId}
             bookTitle={bookTitle}
-            bodyRef={bodyRef}
+            rootRef={containerRef}
             start={listenFrom}
             onFollow={(id) => {
               const c = useReader.getState().chapters.find((x) => x.id === id);
               if (c) jump(c);
             }}
+            onRevealEl={paged ? (el) => pagedRef.current?.revealEl(el) : undefined}
             onClose={() => setListenFrom(null)}
           />
         )}
