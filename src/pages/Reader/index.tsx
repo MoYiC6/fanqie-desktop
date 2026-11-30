@@ -429,6 +429,14 @@ export default function Reader() {
     setListenFrom({ chapterId: pos.ch, para: Math.max(0, seg?.paraIdx[pos.para] ?? 0) });
   };
 
+  /** 双击某段：从该段开始听。para 是原始行号，换算成段评同款 idx 和音频时间轴对上；
+   *  这一行没有 idx（不在时间轴上）就从它后面第一个有 idx 的段开始，而不是退回章首。
+   *  只在听书时传给正文，没开听书时双击不起播；回调本身保持稳定，免得 memo 的 SegmentView 白渲染 */
+  const startListenFrom = useCallback((chapterId: string, para: number) => {
+    const seg = useReader.getState().segments.find((g) => g.chapter.id === chapterId);
+    setListenFrom({ chapterId, para: seg?.paraIdx.find((n, k) => k >= para && n >= 0) ?? 0 });
+  }, []);
+
   const onComment = useCallback((p: CommentPara) => {
     setCommentCh(p.chapterId);
     setCommentPara(p);
@@ -534,6 +542,7 @@ export default function Reader() {
             onEdge={(dir) => turnChapter(dir, dir < 0)}
             onToggleChrome={() => setChromeVisible((v) => !v)}
             marked={marks.get(currentId)}
+            onStartListen={listenFrom ? startListenFrom : undefined}
           />
         ) : (
         <div className="reader-body" ref={bodyRef} onScroll={onScroll}>
@@ -559,6 +568,7 @@ export default function Reader() {
                   onRetry={retry}
                   onLogin={openLogin}
                   marked={marks.get(seg.chapter.id)}
+                  onStartListen={listenFrom ? startListenFrom : undefined}
                 />
               ))}
             </div>
