@@ -135,11 +135,13 @@ fanqie-desktop
 | Windows | `fanqie-desktop-<版本>-win-x64.exe` |
 | Linux | `fanqie-desktop-<版本>-linux-x86_64.AppImage` |
 
-安装包都没有做代码签名，首次打开需要手动放行：
+安装包没有用 Apple / 微软的开发者证书签名，首次打开需要手动放行：
 
-- **macOS**：如果提示"无法验证开发者"，在「系统设置 → 隐私与安全性」里点"仍要打开"；如果提示"已损坏，无法打开"，在终端执行 `xattr -cr /Applications/番茄小说.app` 后再打开。
+- **macOS**：提示"无法验证开发者"时，在「系统设置 → 隐私与安全性」里点"仍要打开"。如果提示"已损坏，无法打开"，在终端执行 `xattr -cr /Applications/番茄小说.app` 后再打开。
 - **Windows**：SmartScreen 拦截时，点"更多信息 → 仍要运行"。
 - **Linux**：先给 AppImage 加执行权限：`chmod +x fanqie-desktop-*.AppImage`。
+
+装好之后不用再手动下载新版：应用启动时会检查更新，确认后在后台下载安装，重启即生效（v1.2.1 起）。
 
 ## 从源码运行
 
