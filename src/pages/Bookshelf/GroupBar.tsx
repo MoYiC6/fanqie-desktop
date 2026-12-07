@@ -26,7 +26,7 @@ export function useNamePrompt() {
       okButtonProps={{ disabled: !state?.value.trim() }}
       width={360}
       centered
-      destroyOnClose
+      destroyOnHidden
     >
       <Input
         autoFocus
