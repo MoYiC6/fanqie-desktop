@@ -166,8 +166,9 @@ async fn wait(mut rx: watch::Receiver<Outcome>) -> R<ChapterData> {
     }
 }
 
-/// 取一章正文；没缓存时连同后面几章一次取回
-pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
+/// 取一章正文；没缓存时连同后面几章一次取回。
+/// `background` 为真是预取（阅读页提前取下一章）：和离线下载一样给用户正在等的请求让路
+pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R<ChapterData> {
     let id = item_id.to_string();
     if let Some(hit) = read_cached(&id) {
         return Ok(hit);
@@ -211,7 +212,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
     };
 
     tauri::async_runtime::spawn(async move {
-        let lane = reader_lane().await;
+        let lane = if background { background_lane(&api).await } else { reader_lane().await };
         // 当前章单独先取、取到就返回：一次连后面几章一起请求，服务端耗时随章数明显增长
         // （实测同一本书 1 章 1~7s，5 章 6~24s），用户会白等预取的那几章
         let mut senders = senders;
@@ -256,20 +257,35 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
     wait(rx).await
 }
 
-/// 后台取一批（预取、离线下载）：阅读页有请求在排队就先让它，一批取完再看一眼，所以阅读最多等一批
-pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<HashMap<String, ChapterData>> {
-    let _lane = loop {
-        while READERS.load(Ordering::SeqCst) > 0 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+/// 后台请求排队：阅读页有请求在排队就先让它。6 秒间隔在拿通道之前等完，
+/// 免得占着通道干等，让这期间来的阅读请求白白排在后面
+async fn background_lane(api: &AppApi) -> tokio::sync::MutexGuard<'static, ()> {
+    loop {
+        while READERS.load(Ordering::SeqCst) > 0 || !api.throttle_remaining().is_zero() {
+            tokio::time::sleep(api.throttle_remaining().clamp(Duration::from_millis(50), Duration::from_millis(300))).await;
         }
         let g = LANE.lock().await;
-        if READERS.load(Ordering::SeqCst) == 0 {
-            break g;
+        if READERS.load(Ordering::SeqCst) == 0 && api.throttle_remaining().is_zero() {
+            return g;
         }
-    };
+    }
+}
+
+/// 后台取一批（预取、离线下载）：阅读页有请求在排队就先让它，一批取完再看一眼，所以阅读最多等一批
+pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<HashMap<String, ChapterData>> {
+    let _lane = background_lane(api).await;
     // 只取一轮：拿不到的多半是没买的付费章，重试也是白等
     let got = api.fetch_chapters(ids, book_id, 1).await?;
     Ok(got.into_iter().filter_map(|(k, x)| to_data(&x).map(|d| (k, d))).collect())
+}
+
+/// 启动时取一次最近在读的那章：设备被作废的话当场恢复（只有正文接口会暴露作废，搜索、段评照常返回），
+/// 不留到用户打开书时再等；设备正常则这章顺带进缓存。走后台优先级，用户先点开书就先让他
+pub async fn warm_up(api: Arc<AppApi>, item_id: &str, book_id: &str) {
+    match fetch_background(&api, &[item_id.to_string()], book_id).await {
+        Ok(got) => got.iter().for_each(|(k, d)| write_cached(k, d)),
+        Err(e) => eprintln!("启动时取正文失败: {e}"),
+    }
 }
 
 /// 启动时清理：超出上限就删最旧的。只扫 cache/chapters 这一层的文件，

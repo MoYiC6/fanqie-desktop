@@ -63,10 +63,10 @@ async fn api_chapters(book_id: String) -> R<Value> {
     Ok(chapters)
 }
 
-// 优先 App API，无章节限制且无字体加密
+// 优先 App API，无章节限制且无字体加密。prefetch 为真是提前取下一章，给用户正在等的请求让路
 #[tauri::command]
-async fn api_chapter_content(api: Api<'_>, item_id: String) -> R<Value> {
-    match chapters::get_chapter(api.inner().clone(), &item_id).await {
+async fn api_chapter_content(api: Api<'_>, item_id: String, prefetch: Option<bool>) -> R<Value> {
+    match chapters::get_chapter(api.inner().clone(), &item_id, prefetch.unwrap_or(false)).await {
         Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
         Err(e) => {
             eprintln!("App API 失败，回退 Web API: {e}");
@@ -568,9 +568,18 @@ pub fn run() {
                 });
             }
 
-            // 网络预热放在后台：设备注册提前做完
+            // 网络预热放在后台：设备注册提前做完，再用书架上最近在读的一章验一下设备还能不能取正文
             let api = app.state::<Arc<AppApi>>().inner().clone();
-            tauri::async_runtime::spawn(async move { api.warm().await });
+            tauri::async_runtime::spawn(async move {
+                api.warm().await;
+                let shelf = store::get_bookshelf();
+                let latest = shelf
+                    .as_array()
+                    .and_then(|a| a.iter().filter(|b| truthy(&b["lastReadChapterId"])).max_by_key(|b| str_of(&b["updatedAt"])));
+                if let Some(item) = latest {
+                    chapters::warm_up(api, &str_of(&item["lastReadChapterId"]), &str_of(&item["book"]["id"])).await;
+                }
+            });
 
             bosskey::register(&handle);
             std::thread::spawn(chapters::prune);
