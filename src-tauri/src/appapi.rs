@@ -611,8 +611,8 @@ impl AppApi {
                 }
                 let got = match self.fetch_batch(batch, book_id).await {
                     Ok(g) => g,
+                    // 设备被作废：实测立即重新注册就能用，不必先等
                     Err(e) if e.contains("空响应") => {
-                        tokio::time::sleep(Duration::from_secs(15)).await;
                         self.recover_device().await?;
                         self.fetch_batch(batch, book_id).await?
                     }
