@@ -496,11 +496,14 @@ impl AppApi {
     }
 
     // ----- 请求
+    /// 离下一次可以请求正文还要等多久
+    pub fn throttle_remaining(&self) -> Duration {
+        let last = self.last_request.lock().unwrap();
+        last.map(|t| INTERVAL.saturating_sub(t.elapsed())).unwrap_or_default()
+    }
+
     async fn throttle(&self) {
-        let wait = {
-            let last = self.last_request.lock().unwrap();
-            last.map(|t| INTERVAL.saturating_sub(t.elapsed())).unwrap_or_default()
-        };
+        let wait = self.throttle_remaining();
         if !wait.is_zero() {
             tokio::time::sleep(wait).await;
         }

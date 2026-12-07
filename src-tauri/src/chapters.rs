@@ -256,17 +256,23 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
     wait(rx).await
 }
 
-/// 后台取一批（预取、离线下载）：阅读页有请求在排队就先让它，一批取完再看一眼，所以阅读最多等一批
-pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<HashMap<String, ChapterData>> {
-    let _lane = loop {
-        while READERS.load(Ordering::SeqCst) > 0 {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+/// 后台请求排队：阅读页有请求在排队就先让它。6 秒间隔在拿通道之前等完，
+/// 免得占着通道干等，让这期间来的阅读请求白白排在后面
+async fn background_lane(api: &AppApi) -> tokio::sync::MutexGuard<'static, ()> {
+    loop {
+        while READERS.load(Ordering::SeqCst) > 0 || !api.throttle_remaining().is_zero() {
+            tokio::time::sleep(api.throttle_remaining().clamp(Duration::from_millis(50), Duration::from_millis(300))).await;
         }
         let g = LANE.lock().await;
-        if READERS.load(Ordering::SeqCst) == 0 {
-            break g;
+        if READERS.load(Ordering::SeqCst) == 0 && api.throttle_remaining().is_zero() {
+            return g;
         }
-    };
+    }
+}
+
+/// 后台取一批（预取、离线下载）：阅读页有请求在排队就先让它，一批取完再看一眼，所以阅读最多等一批
+pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<HashMap<String, ChapterData>> {
+    let _lane = background_lane(api).await;
     // 只取一轮：拿不到的多半是没买的付费章，重试也是白等
     let got = api.fetch_chapters(ids, book_id, 1).await?;
     Ok(got.into_iter().filter_map(|(k, x)| to_data(&x).map(|d| (k, d))).collect())
