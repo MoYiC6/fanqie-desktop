@@ -2,13 +2,15 @@
 
 ### 新功能
 
-- **应用内自动更新**：启动时检查新版本，确认后在后台下载、校验签名并安装，装好后提示重启，不用再去 GitHub 手动下载（[7db843d](https://github.com/MoYiC6/fanqie-desktop/commit/7db843d)、[a16fcb4](https://github.com/MoYiC6/fanqie-desktop/commit/a16fcb4)）
+- **书架分组**：分组栏按组筛选，右键书籍移到分组，右键分组重命名或删除（[6a2be52](https://github.com/MoYiC6/fanqie-desktop/commit/6a2be52)）
+- **导入字体**：阅读设置里可以导入本地字体，阅读页和摸鱼窗口都能用，也能随时切换、删除（[5ef5b23](https://github.com/MoYiC6/fanqie-desktop/commit/5ef5b23)、[7b19ad2](https://github.com/MoYiC6/fanqie-desktop/commit/7b19ad2)、[4ef2a76](https://github.com/MoYiC6/fanqie-desktop/commit/4ef2a76)）
 
 ### 体验优化
 
-- **macOS 安装包改用 ad-hoc 签名**：下载后不再提示“已损坏，无法打开”，首次打开在「隐私与安全性」里点“仍要打开”即可（[a6cc05b](https://github.com/MoYiC6/fanqie-desktop/commit/a6cc05b)）
+- **打开没缓存的书更快**：设备失效时立即重新注册，不再先白等 15 秒；启动时在后台先验一遍设备，顺带把最近在读的一章取进缓存（[5c34b8e](https://github.com/MoYiC6/fanqie-desktop/commit/5c34b8e)、[88f2309](https://github.com/MoYiC6/fanqie-desktop/commit/88f2309)）
+- **跳章、换书不再被预取卡住**：预取下一章改为给正在等的请求让路，开书后马上跳章从约 30 秒降到 10 秒左右（[6541cf8](https://github.com/MoYiC6/fanqie-desktop/commit/6541cf8)、[9e1c3f0](https://github.com/MoYiC6/fanqie-desktop/commit/9e1c3f0)）
 
-> 从 1.2.0 及更早版本升级，需要手动下载安装这一次；装上 1.2.1 之后，后续版本都会在应用内自动更新。
+> 1.2.1 会在应用内自动更新到这一版；1.2.0 及更早版本需要手动下载安装一次。
 
 ## 下载
 
