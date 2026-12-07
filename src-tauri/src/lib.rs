@@ -6,6 +6,7 @@ mod bosskey;
 mod chapters;
 mod crypto;
 mod fontdecode;
+mod fonts;
 mod moyu;
 mod offline;
 mod rank;
@@ -241,6 +242,16 @@ async fn store_replace_bookshelf(items: Value) -> R<Value> {
 }
 
 #[tauri::command]
+async fn store_get_shelf_groups() -> R<Value> {
+    Ok(store::get_shelf_groups())
+}
+
+#[tauri::command]
+async fn store_save_shelf_groups(groups: Value) -> R<Value> {
+    Ok(store::save_shelf_groups(groups))
+}
+
+#[tauri::command]
 async fn store_get_bookmarks(book_id: String) -> R<Value> {
     Ok(store::get_bookmarks(&book_id))
 }
@@ -258,6 +269,35 @@ async fn store_get_settings() -> R<Value> {
 #[tauri::command]
 async fn store_save_settings(settings: Value) -> R<Value> {
     Ok(store::save_settings(settings))
+}
+
+// ---------------------------------------------------------------- 导入的阅读字体
+#[tauri::command]
+async fn font_list() -> R<Value> {
+    Ok(fonts::list())
+}
+
+/// 弹出系统选择框导入一个字体文件，取消时返回 null
+#[tauri::command]
+async fn font_import<Rt: tauri::Runtime>(app: tauri::AppHandle<Rt>) -> R<Value> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_title("导入字体").add_filter("字体", &fonts::EXTS).pick_file(move |p| {
+        let _ = tx.send(p);
+    });
+    let Some(path) = rx.await.map_err(|e| e.to_string())? else { return Ok(Value::Null) };
+    fonts::import(&path.into_path().map_err(|e| e.to_string())?)
+}
+
+/// 字体文件原样传给前端（ArrayBuffer），不走 JSON
+#[tauri::command]
+async fn font_data(id: String) -> R<tauri::ipc::Response> {
+    fonts::data(&id).map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn font_remove(id: String) -> R<Value> {
+    fonts::remove(&id)
 }
 
 // ---------------------------------------------------------------- 番茄账号
@@ -473,6 +513,8 @@ macro_rules! handlers {
             store_remove_from_bookshelf,
             store_update_bookshelf_item,
             store_replace_bookshelf,
+            store_get_shelf_groups,
+            store_save_shelf_groups,
             store_get_bookmarks,
             store_save_bookmarks,
             app_boss_key_registered,
@@ -480,6 +522,10 @@ macro_rules! handlers {
             moyu_save_prefs,
             store_get_settings,
             store_save_settings,
+            font_list,
+            font_import,
+            font_data,
+            font_remove,
             account_get_qrcode,
             account_check_qrcode,
             account_get_user,
@@ -580,10 +626,10 @@ mod ipc_test {
             ("comment_digg", "bookId"), ("audio_tones", "bookId"), ("audio_play_info", "itemId"),
             ("audio_timepoints", "bookId"), ("audio_narration", "bookId"),
             ("store_add_to_bookshelf", "item"), ("store_remove_from_bookshelf", "bookId"),
-            ("store_update_bookshelf_item", "bookId"), ("store_replace_bookshelf", "items"),
+            ("store_update_bookshelf_item", "bookId"), ("store_replace_bookshelf", "items"), ("store_save_shelf_groups", "groups"),
             ("store_save_settings", "settings"), ("store_get_bookmarks", "bookId"), ("store_save_bookmarks", "bookId"), ("moyu_save_prefs", "patch"), ("account_check_qrcode", "token"),
             ("account_add_to_cloud_shelf", "bookId"), ("account_remove_from_cloud_shelf", "bookId"),
-            ("account_update_cloud_progress", "bookId"), 
+            ("account_update_cloud_progress", "bookId"), ("font_data", "id"), ("font_remove", "id"),
         ];
         for (cmd, key) in first_required {
             let err = invoke(&webview, cmd, json!({})).expect_err(cmd);
@@ -632,6 +678,10 @@ mod ipc_test {
         assert!(shelf[0]["updatedAt"].as_str().unwrap().ends_with('Z'));
         let shelf = invoke(&webview, "store_remove_from_bookshelf", json!({ "bookId": "42" })).unwrap();
         assert_eq!(shelf, json!([]));
+        assert_eq!(invoke(&webview, "store_get_shelf_groups", json!({})).unwrap(), json!({ "groups": [], "books": {} }));
+        let groups = json!({ "groups": [{ "id": "g1", "name": "追更" }], "books": { "42": "g1" } });
+        invoke(&webview, "store_save_shelf_groups", json!({ "groups": groups })).unwrap();
+        assert_eq!(invoke(&webview, "store_get_shelf_groups", json!({})).unwrap(), groups);
         let marks = json!([{ "chapterId": "1", "para": 2 }]);
         invoke(&webview, "store_save_bookmarks", json!({ "bookId": "42", "list": marks })).unwrap();
         assert_eq!(invoke(&webview, "store_get_bookmarks", json!({ "bookId": "42" })).unwrap(), marks);
@@ -642,6 +692,19 @@ mod ipc_test {
         let settings = invoke(&webview, "store_get_settings", json!({})).unwrap();
         assert_eq!(settings["fontSize"], 18);
         assert_eq!(invoke(&webview, "api_categories", json!({})).unwrap()[0]["name"], "男频");
+
+        // 导入字体：选择框没法在测试里点，直接调导入，再走命令读清单、删除
+        let src = dir.join("霞鹜文楷.TTF");
+        std::fs::write(&src, b"fake-font").unwrap();
+        assert!(fonts::import(&dir.join("x.ttc")).is_err());
+        let font = fonts::import(&src).unwrap();
+        assert_eq!(font["name"], "霞鹜文楷");
+        let id = str_of(&font["id"]);
+        assert_eq!(invoke(&webview, "font_list", json!({})).unwrap(), json!([font]));
+        assert_eq!(fonts::data(&id).unwrap(), b"fake-font");
+        assert!(fonts::data("../bookshelf").is_err());
+        assert_eq!(invoke(&webview, "font_remove", json!({ "id": id })).unwrap(), json!([]));
+        assert!(fonts::data(&id).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

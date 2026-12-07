@@ -46,6 +46,8 @@ const fallback: NativeAPI = {
   removeFromBookshelf: noopArr as NativeAPI['removeFromBookshelf'],
   updateBookshelfItem: noopArr as NativeAPI['updateBookshelfItem'],
   replaceBookshelf: (items) => Promise.resolve(items),
+  getShelfGroups: () => Promise.resolve({ groups: [], books: {} }),
+  saveShelfGroups: (groups) => Promise.resolve(groups),
   getQrcode: () => Promise.reject(new Error('请在桌面客户端中登录')),
   checkQrcode: () => Promise.resolve({ status: 'new' as const }),
   getUser: noopNull,
@@ -59,6 +61,10 @@ const fallback: NativeAPI = {
   saveBookmarks: (_id, list) => Promise.resolve(list),
   getSettings: noopSettings,
   saveSettings: noopSettings as NativeAPI['saveSettings'],
+  fontList: noopArr,
+  fontImport: () => Promise.reject(new Error('请在桌面客户端中导入字体')),
+  fontData: () => Promise.reject(new Error('请在桌面客户端中使用导入的字体')),
+  fontRemove: noopArr,
   getAppearance: () => Promise.resolve('system' as const),
   setAppearance: (mode) => Promise.resolve(mode),
   bossKeyRegistered: () => Promise.resolve(true),
@@ -112,6 +118,8 @@ export const removeFromBookshelf = api.removeFromBookshelf.bind(api);
 export const updateBookshelfItem = api.updateBookshelfItem.bind(api);
 
 export const replaceBookshelf = api.replaceBookshelf.bind(api);
+export const getShelfGroups = api.getShelfGroups.bind(api);
+export const saveShelfGroups = api.saveShelfGroups.bind(api);
 
 export const getQrcode = api.getQrcode.bind(api);
 export const checkQrcode = api.checkQrcode.bind(api);
@@ -127,6 +135,10 @@ export const getBookmarks = api.getBookmarks.bind(api);
 export const saveBookmarks = api.saveBookmarks.bind(api);
 export const getSettings = api.getSettings.bind(api);
 export const saveSettings = api.saveSettings.bind(api);
+export const fontList = api.fontList.bind(api);
+export const fontImport = api.fontImport.bind(api);
+export const fontData = api.fontData.bind(api);
+export const fontRemove = api.fontRemove.bind(api);
 export const getAppearance = api.getAppearance.bind(api);
 export const setAppearance = api.setAppearance.bind(api);
 export const bossKeyRegistered = api.bossKeyRegistered.bind(api);

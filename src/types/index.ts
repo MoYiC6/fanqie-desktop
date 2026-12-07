@@ -65,13 +65,25 @@ export type Appearance = 'system' | 'light' | 'dark';
 /** 阅读器主题：auto 跟随应用明暗，其余为固定主题，颜色定义在 index.css */
 export type ReaderThemeId = 'auto' | 'ivory' | 'paper' | 'night';
 
-/** 阅读器正文字体 */
-export type ReaderFontId = 'serif' | 'sans' | 'kai';
+/** 阅读器正文字体：内置三种，或导入的字体 custom:<id> */
+export type ReaderFontId = 'serif' | 'sans' | 'kai' | `custom:${string}`;
+
+/** 用户导入的字体 */
+export interface CustomFont {
+  id: string;
+  name: string;
+}
 
 /** 阅读模式 */
 export type ReadingMode = 'scroll' | 'page';
 
 /** 阅读器设置 */
+/** 书架分组：只存本地，books 记每本书所在的分组，不在里面的算未分组 */
+export interface ShelfGroups {
+  groups: { id: string; name: string }[];
+  books: Record<string, string>;
+}
+
 /** 书签：记到某章某一段（原始行号），只存本地 */
 export interface Bookmark {
   chapterId: string;

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ReloadOutlined, SyncOutlined } from '@ant-design/icons';
+import { Dropdown, type MenuProps } from 'antd';
 import { useBookshelf } from '@/stores/bookshelf';
+import { useShelfGroups } from '@/stores/shelfGroups';
 import { useAccount } from '@/stores/account';
 import { useOffline } from '@/stores/offline';
 import * as api from '@/services/api';
 import type { BookshelfItem } from '@/types';
+import GroupBar, { UNGROUPED, useNamePrompt } from './GroupBar';
 
 // 选项卡：加一栏只需在这里加一行，再按 tab 分支渲染内容
 const TABS = [
@@ -88,6 +91,40 @@ export default function Bookshelf() {
   }, [tab]);
 
   useEffect(() => { load(); }, [load]);
+
+  const shelfGroups = useShelfGroups();
+  const [askName, nameModal] = useNamePrompt();
+  useEffect(() => { useShelfGroups.getState().load(); }, []);
+  // 选中的分组也放在 URL 里；分组被删了就回到「全部」
+  const groupParam = params.get('group') ?? '';
+  const group = groupParam === UNGROUPED || shelfGroups.groups.some((g) => g.id === groupParam) ? groupParam : '';
+  const setGroup = (next: string) => setParams(next ? { group: next } : {}, { replace: true });
+  const shown = group ? items.filter((i) => (shelfGroups.books[i.book.id] || UNGROUPED) === group) : items;
+
+  // 书籍卡片的右键菜单：移到分组、移出书架
+  const cardMenu = (bookId: string): MenuProps => {
+    const current = shelfGroups.books[bookId] || '';
+    return {
+      items: [
+        {
+          key: 'move',
+          label: '移到分组',
+          children: [
+            ...shelfGroups.groups.map((g) => ({ key: `g:${g.id}`, label: g.name, disabled: current === g.id })),
+            { key: 'g:', label: '未分组', disabled: !current },
+            { type: 'divider' as const },
+            { key: 'new', label: '新建分组…' },
+          ],
+        },
+        { key: 'remove', label: '移出书架', danger: true },
+      ],
+      onClick: ({ key }) => {
+        if (key.startsWith('g:')) shelfGroups.move(bookId, key.slice(2));
+        else if (key === 'new') askName('新建分组', '', async (name) => shelfGroups.move(bookId, await shelfGroups.create(name)));
+        else remove(bookId);
+      },
+    };
+  };
 
   useEffect(() => {
     histCountRef.current = hist.length;
@@ -371,6 +408,8 @@ export default function Bookshelf() {
         )}
       </div>
       {tabs}
+      {!loading && items.length > 0 && <GroupBar items={items} active={group} onSelect={setGroup} ask={askName} />}
+      {nameModal}
 
       {loading ? (
         skeleton
@@ -379,32 +418,39 @@ export default function Bookshelf() {
           <p>书架空空如也</p>
           <p>去发现或搜索页面添加喜欢的书籍吧</p>
         </div>
+      ) : shown.length === 0 ? (
+        <div className="empty-state">
+          <p>{group === UNGROUPED ? '书都已经分好组了' : '这个分组还没有书'}</p>
+          <p>在「全部」里右键一本书，选「移到分组」</p>
+        </div>
       ) : (
         <div className="book-grid">
-          {items.map((item) => (
-            <div key={item.book.id} className="book-card bookshelf-card" onClick={() => openItem(item)}>
-              <button
-                className="bookshelf-remove"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  remove(item.book.id);
-                }}
-              >
-                ×
-              </button>
-              {offlineBadge(item.book.id)}
-              {cover(item)}
-              <div className="book-title" title={item.book.title}>{item.book.title}</div>
-              <div className="book-author">{item.book.author}</div>
-              {item.lastReadChapterTitle && (
-                <div className="bookshelf-progress">
-                  读到：{item.lastReadChapterTitle}
-                </div>
-              )}
-              {!item.lastReadChapterTitle && item.progress > 0 && (
-                <div className="bookshelf-progress">已读 {Math.round(item.progress * 100)}%</div>
-              )}
-            </div>
+          {shown.map((item) => (
+            <Dropdown key={item.book.id} trigger={['contextMenu']} menu={cardMenu(item.book.id)}>
+              <div className="book-card bookshelf-card" onClick={() => openItem(item)}>
+                <button
+                  className="bookshelf-remove"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove(item.book.id);
+                  }}
+                >
+                  ×
+                </button>
+                {offlineBadge(item.book.id)}
+                {cover(item)}
+                <div className="book-title" title={item.book.title}>{item.book.title}</div>
+                <div className="book-author">{item.book.author}</div>
+                {item.lastReadChapterTitle && (
+                  <div className="bookshelf-progress">
+                    读到：{item.lastReadChapterTitle}
+                  </div>
+                )}
+                {!item.lastReadChapterTitle && item.progress > 0 && (
+                  <div className="bookshelf-progress">已读 {Math.round(item.progress * 100)}%</div>
+                )}
+              </div>
+            </Dropdown>
           ))}
         </div>
       )}

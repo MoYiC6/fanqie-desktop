@@ -36,6 +36,8 @@ interface NativeAPI {
   updateBookshelfItem(bookId: string, data: Partial<import('./types').BookshelfItem>): Promise<import('./types').BookshelfItem[]>;
 
   replaceBookshelf(items: import('./types').BookshelfItem[]): Promise<import('./types').BookshelfItem[]>;
+  getShelfGroups(): Promise<import('./types').ShelfGroups>;
+  saveShelfGroups(groups: import('./types').ShelfGroups): Promise<import('./types').ShelfGroups>;
   getBookmarks(bookId: string): Promise<import('./types').Bookmark[]>;
   saveBookmarks(bookId: string, list: import('./types').Bookmark[]): Promise<import('./types').Bookmark[]>;
 
@@ -52,6 +54,12 @@ interface NativeAPI {
 
   getSettings(): Promise<import('./types').ReaderSettings>;
   saveSettings(settings: import('./types').ReaderSettings): Promise<import('./types').ReaderSettings>;
+  fontList(): Promise<import('./types').CustomFont[]>;
+  /** 弹出选择框导入字体，取消时为 null */
+  fontImport(): Promise<import('./types').CustomFont | null>;
+  /** 字体文件的原始字节 */
+  fontData(id: string): Promise<ArrayBuffer>;
+  fontRemove(id: string): Promise<import('./types').CustomFont[]>;
   getAppearance(): Promise<import('./types').Appearance>;
   setAppearance(mode: import('./types').Appearance): Promise<import('./types').Appearance>;
   /** 老板键 ⌥+Q 是否注册成功（被其他 App 占用时为 false） */

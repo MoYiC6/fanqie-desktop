@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import type { Chapter, MoyuPrefs } from '@/types';
 import * as api from '@/services/api';
-import { FONTS, normalizeSettings } from '@/components/Reader/options';
+import { FONTS, fontStackOf, normalizeSettings } from '@/components/Reader/options';
+import { useFonts } from '@/stores/fonts';
 import { splitParagraphs } from '@/components/Reader/text';
 
 interface Segment {
@@ -44,7 +45,8 @@ export default function Moyu() {
       const [p, s, list] = await Promise.all([api.getMoyuPrefs(), api.getSettings(), api.chapters(bookId)]);
       const st = normalizeSettings(s);
       setPrefs(p);
-      setFont({ family: FONTS.find((f) => f.value === st.fontFamily)?.css || FONTS[0].css, lineHeight: st.lineHeight });
+      await useFonts.getState().ensure(st.fontFamily);
+      setFont({ family: fontStackOf(st.fontFamily, useFonts.getState().ready), lineHeight: st.lineHeight });
       chaptersRef.current = list;
       const chapter = list.find((c) => c.id === chapterId) || list[0];
       if (chapter) setSegments([await fetchSegment(chapter)]);

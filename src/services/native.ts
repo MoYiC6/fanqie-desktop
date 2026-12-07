@@ -45,6 +45,8 @@ export const native: NativeAPI = {
   removeFromBookshelf: (bookId) => call('store_remove_from_bookshelf', { bookId }),
   updateBookshelfItem: (bookId, data) => call('store_update_bookshelf_item', { bookId, data }),
   replaceBookshelf: (items) => call('store_replace_bookshelf', { items }),
+  getShelfGroups: () => call('store_get_shelf_groups'),
+  saveShelfGroups: (groups) => call('store_save_shelf_groups', { groups }),
 
   getQrcode: () => call('account_get_qrcode'),
   checkQrcode: (token) => call('account_check_qrcode', { token }),
@@ -61,6 +63,10 @@ export const native: NativeAPI = {
   saveBookmarks: (bookId, list) => call('store_save_bookmarks', { bookId, list }),
   getSettings: () => call('store_get_settings'),
   saveSettings: (settings) => call('store_save_settings', { settings }),
+  fontList: () => call('font_list'),
+  fontImport: () => call('font_import'),
+  fontData: (id) => call('font_data', { id }),
+  fontRemove: (id) => call('font_remove', { id }),
   getAppearance: () => call('app_get_appearance'),
   setAppearance: (mode) => call('app_set_appearance', { mode }),
 
