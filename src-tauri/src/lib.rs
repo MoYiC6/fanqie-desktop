@@ -568,9 +568,18 @@ pub fn run() {
                 });
             }
 
-            // 网络预热放在后台：设备注册提前做完
+            // 网络预热放在后台：设备注册提前做完，再用书架上最近在读的一章验一下设备还能不能取正文
             let api = app.state::<Arc<AppApi>>().inner().clone();
-            tauri::async_runtime::spawn(async move { api.warm().await });
+            tauri::async_runtime::spawn(async move {
+                api.warm().await;
+                let shelf = store::get_bookshelf();
+                let latest = shelf
+                    .as_array()
+                    .and_then(|a| a.iter().filter(|b| truthy(&b["lastReadChapterId"])).max_by_key(|b| str_of(&b["updatedAt"])));
+                if let Some(item) = latest {
+                    chapters::warm_up(api, &str_of(&item["lastReadChapterId"]), &str_of(&item["book"]["id"])).await;
+                }
+            });
 
             bosskey::register(&handle);
             std::thread::spawn(chapters::prune);

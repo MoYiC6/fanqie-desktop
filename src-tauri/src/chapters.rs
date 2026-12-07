@@ -279,6 +279,15 @@ pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<
     Ok(got.into_iter().filter_map(|(k, x)| to_data(&x).map(|d| (k, d))).collect())
 }
 
+/// 启动时取一次最近在读的那章：设备被作废的话当场恢复（只有正文接口会暴露作废，搜索、段评照常返回），
+/// 不留到用户打开书时再等；设备正常则这章顺带进缓存。走后台优先级，用户先点开书就先让他
+pub async fn warm_up(api: Arc<AppApi>, item_id: &str, book_id: &str) {
+    match fetch_background(&api, &[item_id.to_string()], book_id).await {
+        Ok(got) => got.iter().for_each(|(k, d)| write_cached(k, d)),
+        Err(e) => eprintln!("启动时取正文失败: {e}"),
+    }
+}
+
 /// 启动时清理：超出上限就删最旧的。只扫 cache/chapters 这一层的文件，
 /// 离线下载的正文在 data/offline/<书 id>/chapters/ 下，不在这里，所以永远不会被删
 pub fn prune() {
