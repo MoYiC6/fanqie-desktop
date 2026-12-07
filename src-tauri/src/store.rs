@@ -84,6 +84,23 @@ pub fn replace_bookshelf(items: Value) -> Value {
     items
 }
 
+/// 书架分组只存本地：{ groups: [{ id, name }], books: { [bookId]: groupId } }。
+/// 单独一个文件，云书架同步整份覆盖 bookshelf.json 时不会把分组冲掉
+pub fn get_shelf_groups() -> Value {
+    let _g = LOCK.lock().unwrap();
+    let v = read_json("shelf_groups.json", json!({}));
+    json!({
+        "groups": if v["groups"].is_array() { v["groups"].clone() } else { json!([]) },
+        "books": if v["books"].is_object() { v["books"].clone() } else { json!({}) },
+    })
+}
+
+pub fn save_shelf_groups(groups: Value) -> Value {
+    let _g = LOCK.lock().unwrap();
+    write_json("shelf_groups.json", &groups);
+    groups
+}
+
 fn default_settings() -> Value {
     json!({
         "fontSize": 18, "lineHeight": 1.8, "pageWidth": 720, "comicWidth": 0,

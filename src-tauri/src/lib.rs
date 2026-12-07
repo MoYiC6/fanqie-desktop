@@ -241,6 +241,16 @@ async fn store_replace_bookshelf(items: Value) -> R<Value> {
 }
 
 #[tauri::command]
+async fn store_get_shelf_groups() -> R<Value> {
+    Ok(store::get_shelf_groups())
+}
+
+#[tauri::command]
+async fn store_save_shelf_groups(groups: Value) -> R<Value> {
+    Ok(store::save_shelf_groups(groups))
+}
+
+#[tauri::command]
 async fn store_get_bookmarks(book_id: String) -> R<Value> {
     Ok(store::get_bookmarks(&book_id))
 }
@@ -473,6 +483,8 @@ macro_rules! handlers {
             store_remove_from_bookshelf,
             store_update_bookshelf_item,
             store_replace_bookshelf,
+            store_get_shelf_groups,
+            store_save_shelf_groups,
             store_get_bookmarks,
             store_save_bookmarks,
             app_boss_key_registered,
@@ -580,7 +592,7 @@ mod ipc_test {
             ("comment_digg", "bookId"), ("audio_tones", "bookId"), ("audio_play_info", "itemId"),
             ("audio_timepoints", "bookId"), ("audio_narration", "bookId"),
             ("store_add_to_bookshelf", "item"), ("store_remove_from_bookshelf", "bookId"),
-            ("store_update_bookshelf_item", "bookId"), ("store_replace_bookshelf", "items"),
+            ("store_update_bookshelf_item", "bookId"), ("store_replace_bookshelf", "items"), ("store_save_shelf_groups", "groups"),
             ("store_save_settings", "settings"), ("store_get_bookmarks", "bookId"), ("store_save_bookmarks", "bookId"), ("moyu_save_prefs", "patch"), ("account_check_qrcode", "token"),
             ("account_add_to_cloud_shelf", "bookId"), ("account_remove_from_cloud_shelf", "bookId"),
             ("account_update_cloud_progress", "bookId"), 
@@ -632,6 +644,10 @@ mod ipc_test {
         assert!(shelf[0]["updatedAt"].as_str().unwrap().ends_with('Z'));
         let shelf = invoke(&webview, "store_remove_from_bookshelf", json!({ "bookId": "42" })).unwrap();
         assert_eq!(shelf, json!([]));
+        assert_eq!(invoke(&webview, "store_get_shelf_groups", json!({})).unwrap(), json!({ "groups": [], "books": {} }));
+        let groups = json!({ "groups": [{ "id": "g1", "name": "追更" }], "books": { "42": "g1" } });
+        invoke(&webview, "store_save_shelf_groups", json!({ "groups": groups })).unwrap();
+        assert_eq!(invoke(&webview, "store_get_shelf_groups", json!({})).unwrap(), groups);
         let marks = json!([{ "chapterId": "1", "para": 2 }]);
         invoke(&webview, "store_save_bookmarks", json!({ "bookId": "42", "list": marks })).unwrap();
         assert_eq!(invoke(&webview, "store_get_bookmarks", json!({ "bookId": "42" })).unwrap(), marks);
