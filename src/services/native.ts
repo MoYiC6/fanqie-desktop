@@ -63,6 +63,10 @@ export const native: NativeAPI = {
   saveBookmarks: (bookId, list) => call('store_save_bookmarks', { bookId, list }),
   getSettings: () => call('store_get_settings'),
   saveSettings: (settings) => call('store_save_settings', { settings }),
+  fontList: () => call('font_list'),
+  fontImport: () => call('font_import'),
+  fontData: (id) => call('font_data', { id }),
+  fontRemove: (id) => call('font_remove', { id }),
   getAppearance: () => call('app_get_appearance'),
   setAppearance: (mode) => call('app_set_appearance', { mode }),
 

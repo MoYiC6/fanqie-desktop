@@ -54,6 +54,12 @@ interface NativeAPI {
 
   getSettings(): Promise<import('./types').ReaderSettings>;
   saveSettings(settings: import('./types').ReaderSettings): Promise<import('./types').ReaderSettings>;
+  fontList(): Promise<import('./types').CustomFont[]>;
+  /** 弹出选择框导入字体，取消时为 null */
+  fontImport(): Promise<import('./types').CustomFont | null>;
+  /** 字体文件的原始字节 */
+  fontData(id: string): Promise<ArrayBuffer>;
+  fontRemove(id: string): Promise<import('./types').CustomFont[]>;
   getAppearance(): Promise<import('./types').Appearance>;
   setAppearance(mode: import('./types').Appearance): Promise<import('./types').Appearance>;
   /** 老板键 ⌥+Q 是否注册成功（被其他 App 占用时为 false） */
