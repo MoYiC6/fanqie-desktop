@@ -31,7 +31,8 @@ const CACHE_SIZE = 10;
 
 const cache = new Map<string, Promise<ChapterData>>();
 
-function fetchChapter(id: string): Promise<ChapterData> {
+/** prefetch：提前取下一章，后端给用户正在等的请求让路 */
+function fetchChapter(id: string, prefetch = false): Promise<ChapterData> {
   const hit = cache.get(id);
   if (hit) {
     // 刷新 LRU 顺序
@@ -39,7 +40,7 @@ function fetchChapter(id: string): Promise<ChapterData> {
     cache.set(id, hit);
     return hit;
   }
-  const p = api.chapterContent(id).then((r) => {
+  const p = api.chapterContent(id, prefetch).then((r) => {
     const images = r.images || [];
     if (!r.content && !images.length) throw new Error('未能获取正文，可能需要登录或网络异常');
     return { content: r.content, fontCss: r.fontCss || '', paraIdx: r.paraIdx || [], images };
@@ -102,7 +103,7 @@ export const useReader = create<ReaderState>((set, get) => {
         const { segments, chapters } = get();
         if (segments[segments.length - 1]?.chapter.id === chapter.id) {
           const next = chapters[indexOf(chapter.id) + 1];
-          if (next) fetchChapter(next.id).catch(() => {});
+          if (next) fetchChapter(next.id, true).catch(() => {});
         }
       },
       (err: Error) => patchSeg(chapter.id, { status: 'error', error: err.message }),

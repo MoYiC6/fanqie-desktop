@@ -79,7 +79,7 @@ export default function Moyu() {
     if (!last) return;
     const list = chaptersRef.current;
     const next = list[list.findIndex((c) => c.id === last.chapter.id) + 1];
-    if (next) fetchSegment(next).catch(() => {});
+    if (next) fetchSegment(next, true).catch(() => {});
   }, [segments]);
 
   const updatePrefs = (patch: Partial<MoyuPrefs>) => {
@@ -211,10 +211,10 @@ export default function Moyu() {
 // 已请求的章节，预取和真正接章共用同一个请求；失败的不留，下次重新请求
 const segCache = new Map<string, Promise<Segment>>();
 
-function fetchSegment(chapter: Chapter): Promise<Segment> {
+function fetchSegment(chapter: Chapter, prefetch = false): Promise<Segment> {
   let p = segCache.get(chapter.id);
   if (!p) {
-    p = api.chapterContent(chapter.id).then(({ content }) => ({ chapter, paras: splitParagraphs(content || '') }));
+    p = api.chapterContent(chapter.id, prefetch).then(({ content }) => ({ chapter, paras: splitParagraphs(content || '') }));
     p.catch(() => segCache.delete(chapter.id));
     segCache.set(chapter.id, p);
   }

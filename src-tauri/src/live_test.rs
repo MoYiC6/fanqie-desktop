@@ -39,16 +39,16 @@ fn live_全链路() {
         let first = str_of(&arr[0]["id"]);
         println!("目录 {} 章，首章 id={} {}", arr.len(), first, arr[0]["title"]);
 
-        let ch = chapters::get_chapter(api.clone(), &first).await.expect("正文");
+        let ch = chapters::get_chapter(api.clone(), &first, false).await.expect("正文");
         println!("正文 {} 段，首段：{}", ch.para_idx.len(), ch.content.lines().next().unwrap_or(""));
         assert!(!ch.content.is_empty());
         // 第二章应已被预取进缓存
         let t = std::time::Instant::now();
         let second = str_of(&arr[1]["id"]);
-        chapters::get_chapter(api.clone(), &second).await.expect("第二章");
+        chapters::get_chapter(api.clone(), &second, false).await.expect("第二章");
         println!("第二章耗时 {:?}（预取命中应远小于 6s）", t.elapsed());
 
-        let long = chapters::get_chapter(api.clone(), &str_of(&arr[10]["id"])).await.expect("第十一章");
+        let long = chapters::get_chapter(api.clone(), &str_of(&arr[10]["id"]), false).await.expect("第十一章");
         assert!(long.content.chars().count() > 200, "正文过短");
         println!("第十一章 {} 字", long.content.chars().count());
 

@@ -383,7 +383,7 @@ mod live {
             assert_eq!(st["done"].as_u64().unwrap(), paused_done, "续传应接着已存的章节数");
             // 下载进行中，阅读页取一章没下的：应插队，不用等整本下完
             let t2 = Instant::now();
-            let r = chapters::get_chapter(api.clone(), &all[40]).await;
+            let r = chapters::get_chapter(api.clone(), &all[40], false).await;
             println!("下载中阅读请求耗时 {:?}，取到正文：{}", t2.elapsed(), r.is_ok());
             let st = wait_until(&book_id, 240, |s| s["state"] == "done").await;
             println!("{:?} 下完：{st}", t.elapsed());
@@ -397,7 +397,7 @@ mod live {
             let ch = read(&all[3]).expect("离线正文");
             assert!(!ch.content.is_empty());
             let t3 = Instant::now();
-            let got = chapters::get_chapter(api.clone(), &all[3]).await.expect("阅读入口");
+            let got = chapters::get_chapter(api.clone(), &all[3], false).await.expect("阅读入口");
             assert_eq!(got.content, ch.content);
             assert!(t3.elapsed() < Duration::from_millis(200), "应直接命中离线文件");
             println!("离线读第 4 章 {} 字，耗时 {:?}", ch.content.chars().count(), t3.elapsed());

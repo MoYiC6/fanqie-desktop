@@ -5,7 +5,7 @@ interface NativeAPI {
   search(query: string, page?: number): Promise<import('./types').SearchResult>;
   bookDetail(bookId: string): Promise<import('./types').Book | null>;
   chapters(bookId: string): Promise<import('./types').Chapter[]>;
-  chapterContent(itemId: string): Promise<import('./types').ChapterContent>;
+  chapterContent(itemId: string, prefetch?: boolean): Promise<import('./types').ChapterContent>;
   /** 开始或继续离线下载整本书，后台进行，立刻返回当前状态 */
   offlineStart(bookId: string): Promise<import('./types').OfflineItem>;
   offlinePause(bookId: string): Promise<import('./types').OfflineItem | null>;

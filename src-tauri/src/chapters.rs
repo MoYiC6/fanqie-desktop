@@ -166,8 +166,9 @@ async fn wait(mut rx: watch::Receiver<Outcome>) -> R<ChapterData> {
     }
 }
 
-/// 取一章正文；没缓存时连同后面几章一次取回
-pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
+/// 取一章正文；没缓存时连同后面几章一次取回。
+/// `background` 为真是预取（阅读页提前取下一章）：和离线下载一样给用户正在等的请求让路
+pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R<ChapterData> {
     let id = item_id.to_string();
     if let Some(hit) = read_cached(&id) {
         return Ok(hit);
@@ -211,7 +212,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str) -> R<ChapterData> {
     };
 
     tauri::async_runtime::spawn(async move {
-        let lane = reader_lane().await;
+        let lane = if background { background_lane(&api).await } else { reader_lane().await };
         // 当前章单独先取、取到就返回：一次连后面几章一起请求，服务端耗时随章数明显增长
         // （实测同一本书 1 章 1~7s，5 章 6~24s），用户会白等预取的那几章
         let mut senders = senders;

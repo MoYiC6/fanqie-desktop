@@ -63,10 +63,10 @@ async fn api_chapters(book_id: String) -> R<Value> {
     Ok(chapters)
 }
 
-// 优先 App API，无章节限制且无字体加密
+// 优先 App API，无章节限制且无字体加密。prefetch 为真是提前取下一章，给用户正在等的请求让路
 #[tauri::command]
-async fn api_chapter_content(api: Api<'_>, item_id: String) -> R<Value> {
-    match chapters::get_chapter(api.inner().clone(), &item_id).await {
+async fn api_chapter_content(api: Api<'_>, item_id: String, prefetch: Option<bool>) -> R<Value> {
+    match chapters::get_chapter(api.inner().clone(), &item_id, prefetch.unwrap_or(false)).await {
         Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
         Err(e) => {
             eprintln!("App API 失败，回退 Web API: {e}");
