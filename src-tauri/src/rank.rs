@@ -63,7 +63,7 @@ pub async fn get_rank_board(id: &str) -> Value {
             v
         }
         Err(e) => {
-            eprintln!("RankBoard {id} error: {e}");
+            crate::applog!("RankBoard {id} error: {e}");
             empty_result()
         }
     }

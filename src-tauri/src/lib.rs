@@ -1,6 +1,7 @@
 #![recursion_limit = "512"]
 
 mod account;
+mod applog;
 mod appapi;
 mod bosskey;
 mod chapters;
@@ -36,7 +37,7 @@ async fn api_search(api: Api<'_>, query: String, page: Option<i64>) -> R<Value> 
     match api.search_books(&query).await {
         Ok(v) => Ok(v),
         Err(e) => {
-            eprintln!("App 搜索失败，回退 Web 搜索: {e}");
+            crate::applog!("App 搜索失败，回退 Web 搜索: {e}");
             Ok(webapi::search(&query, page.unwrap_or(0)).await)
         }
     }
@@ -69,7 +70,7 @@ async fn api_chapter_content(api: Api<'_>, item_id: String, prefetch: Option<boo
     match chapters::get_chapter(api.inner().clone(), &item_id, prefetch.unwrap_or(false)).await {
         Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
         Err(e) => {
-            eprintln!("App API 失败，回退 Web API: {e}");
+            crate::applog!("App API 失败，回退 Web API: {e}");
             Ok(webapi::get_chapter_content(&item_id).await)
         }
     }
@@ -474,6 +475,15 @@ async fn moyu_save_prefs(patch: Value) -> R<Value> {
     Ok(store::save_moyu(patch))
 }
 
+/// 在访达/资源管理器里选中日志文件，用户反馈问题时直接拖给开发者
+#[tauri::command]
+async fn app_open_log_dir(app: tauri::AppHandle) -> R<()> {
+    use tauri_plugin_opener::OpenerExt;
+    // 顺手写一行，保证文件存在，选中时不会扑空
+    crate::applog!("打开日志文件夹 v{}", env!("CARGO_PKG_VERSION"));
+    app.opener().reveal_item_in_dir(applog::dir().join("app.log")).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn app_get_appearance() -> R<String> {
     Ok(store::get_appearance())
@@ -557,6 +567,7 @@ pub fn run() {
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             util::init_root(root.clone());
+            crate::applog!("启动 v{} {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
             // 旧版（Electron）的数据目录叫 fanqie-desktop，与新目录同级
             if let Some(parent) = root.parent() {
                 store::migrate_legacy(&parent.join("fanqie-desktop").join("data"));
@@ -591,7 +602,7 @@ pub fn run() {
             updater::check(handle);
             Ok(())
         })
-        .invoke_handler(handlers!(app_set_appearance, app_set_boss_key, moyu_open, moyu_close))
+        .invoke_handler(handlers!(app_set_appearance, app_set_boss_key, app_open_log_dir, moyu_open, moyu_close))
         .run(tauri::generate_context!())
         .expect("启动失败");
 }

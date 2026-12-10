@@ -74,7 +74,7 @@ pub fn register(app: &AppHandle) {
     if !accelerator.is_empty() {
         match bind(app, &accelerator) {
             Ok(()) => REGISTERED.store(true, Ordering::Relaxed),
-            Err(e) => eprintln!("老板键 {accelerator} 注册失败，可能被其他 App 占用：{e}"),
+            Err(e) => crate::applog!("老板键 {accelerator} 注册失败，可能被其他 App 占用：{e}"),
         }
     }
     *CURRENT.lock().unwrap() = accelerator;
@@ -90,7 +90,7 @@ pub fn set(app: &AppHandle, accelerator: &str) -> R<Value> {
         }
         if !accelerator.is_empty() {
             if let Err(e) = bind(app, accelerator) {
-                eprintln!("老板键 {accelerator} 注册失败：{e}");
+                crate::applog!("老板键 {accelerator} 注册失败：{e}");
                 if !current.is_empty() && bind(app, &current).is_ok() {
                     REGISTERED.store(true, Ordering::Relaxed);
                 }

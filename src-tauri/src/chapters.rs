@@ -129,7 +129,7 @@ fn write_cached(id: &str, data: &ChapterData) {
     if std::fs::create_dir_all(&dir).is_ok() {
         if let Ok(text) = serde_json::to_string(data) {
             if let Err(e) = std::fs::write(file(id), text) {
-                eprintln!("正文缓存写盘失败: {e}");
+                crate::applog!("正文缓存写盘失败: {e}");
             }
         }
     }
@@ -284,7 +284,7 @@ pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<
 pub async fn warm_up(api: Arc<AppApi>, item_id: &str, book_id: &str) {
     match fetch_background(&api, &[item_id.to_string()], book_id).await {
         Ok(got) => got.iter().for_each(|(k, d)| write_cached(k, d)),
-        Err(e) => eprintln!("启动时取正文失败: {e}"),
+        Err(e) => crate::applog!("启动时取正文失败: {e}"),
     }
 }
 

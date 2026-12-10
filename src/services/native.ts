@@ -69,6 +69,7 @@ export const native: NativeAPI = {
   fontRemove: (id) => call('font_remove', { id }),
   getAppearance: () => call('app_get_appearance'),
   setAppearance: (mode) => call('app_set_appearance', { mode }),
+  openLogDir: () => call('app_open_log_dir'),
 
   getBossKey: () => call('app_get_boss_key'),
   setBossKey: (accelerator) => call('app_set_boss_key', { accelerator }),

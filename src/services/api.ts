@@ -67,6 +67,7 @@ const fallback: NativeAPI = {
   fontRemove: noopArr,
   getAppearance: () => Promise.resolve('system' as const),
   setAppearance: (mode) => Promise.resolve(mode),
+  openLogDir: () => Promise.reject(new Error('请在桌面客户端中查看日志')),
   getBossKey: () => Promise.resolve({ accelerator: 'Alt+Q', registered: true }),
   setBossKey: (accelerator) => Promise.resolve({ accelerator, registered: !!accelerator }),
   openMoyu: () => Promise.resolve(),
@@ -142,6 +143,7 @@ export const fontData = api.fontData.bind(api);
 export const fontRemove = api.fontRemove.bind(api);
 export const getAppearance = api.getAppearance.bind(api);
 export const setAppearance = api.setAppearance.bind(api);
+export const openLogDir = api.openLogDir.bind(api);
 export const getBossKey = api.getBossKey.bind(api);
 export const setBossKey = api.setBossKey.bind(api);
 export const isFullScreen = api.isFullScreen.bind(api);
