@@ -70,7 +70,8 @@ export const native: NativeAPI = {
   getAppearance: () => call('app_get_appearance'),
   setAppearance: (mode) => call('app_set_appearance', { mode }),
 
-  bossKeyRegistered: () => call('app_boss_key_registered'),
+  getBossKey: () => call('app_get_boss_key'),
+  setBossKey: (accelerator) => call('app_set_boss_key', { accelerator }),
   openMoyu: (bookId, chapterId, para) => call('moyu_open', { bookId, chapterId, para }),
   closeMoyu: (chapterId, para) => call('moyu_close', { chapterId, para }),
   getMoyuPrefs: () => call('moyu_get_prefs'),

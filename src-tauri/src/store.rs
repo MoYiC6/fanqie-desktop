@@ -184,6 +184,19 @@ pub fn save_appearance(mode: &str) -> R<String> {
     Ok(value.to_string())
 }
 
+pub const DEFAULT_BOSS_KEY: &str = "Alt+Q";
+
+/// 老板键的快捷键，空串表示关掉
+pub fn get_boss_key() -> String {
+    let _g = LOCK.lock().unwrap();
+    read_json("bosskey.json", json!(DEFAULT_BOSS_KEY)).as_str().unwrap_or(DEFAULT_BOSS_KEY).to_string()
+}
+
+pub fn save_boss_key(accelerator: &str) {
+    let _g = LOCK.lock().unwrap();
+    write_json("bosskey.json", &json!(accelerator));
+}
+
 /// 首次启动时把旧版（Electron）数据目录里的书架、设置、设备信息拷过来。云登录态是加密存的，带不过来，需重新扫码
 pub fn migrate_legacy(old_dir: &std::path::Path) {
     let dir = data_dir();

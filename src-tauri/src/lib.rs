@@ -445,8 +445,13 @@ fn apply_appearance(app: &tauri::AppHandle, mode: &str) {
 
 // ---------------------------------------------------------------- 摸鱼窗口 / 老板键
 #[tauri::command]
-async fn app_boss_key_registered() -> R<bool> {
-    Ok(bosskey::is_registered())
+async fn app_get_boss_key() -> R<Value> {
+    Ok(bosskey::status())
+}
+
+#[tauri::command]
+async fn app_set_boss_key(app: tauri::AppHandle, accelerator: String) -> R<Value> {
+    bosskey::set(&app, &accelerator)
 }
 
 #[tauri::command]
@@ -517,7 +522,8 @@ macro_rules! handlers {
             store_save_shelf_groups,
             store_get_bookmarks,
             store_save_bookmarks,
-            app_boss_key_registered,
+            app_get_boss_key,
+            app_set_boss_key,
             moyu_get_prefs,
             moyu_save_prefs,
             store_get_settings,

@@ -62,6 +62,12 @@ export interface BookshelfItem {
 /** 全应用外观模式 */
 export type Appearance = 'system' | 'light' | 'dark';
 
+/** 老板键：accelerator 为空串表示关掉；设了但 registered 为 false 多半是被其他 App 占用 */
+export interface BossKey {
+  accelerator: string;
+  registered: boolean;
+}
+
 /** 阅读器主题：auto 跟随应用明暗，其余为固定主题，颜色定义在 index.css */
 export type ReaderThemeId = 'auto' | 'ivory' | 'paper' | 'night';
 

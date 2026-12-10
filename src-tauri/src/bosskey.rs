@@ -3,18 +3,23 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-const ACCELERATOR: &str = "Alt+Q";
+use crate::store;
+use crate::util::R;
 
 static REGISTERED: AtomicBool = AtomicBool::new(false);
+// 当前设定的快捷键，空串表示关掉
+static CURRENT: Mutex<String> = Mutex::new(String::new());
 // macOS 上记是否藏着；其他平台记被藏起来的窗口，再按一次时只恢复这些
 static MAC_HIDDEN: AtomicBool = AtomicBool::new(false);
 static HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-pub fn is_registered() -> bool {
-    REGISTERED.load(Ordering::Relaxed)
+/// { accelerator, registered }：设了却没注册上，多半是被其他 App 占用
+pub fn status() -> Value {
+    json!({ "accelerator": *CURRENT.lock().unwrap(), "registered": REGISTERED.load(Ordering::Relaxed) })
 }
 
 #[cfg(target_os = "macos")]
@@ -53,15 +58,48 @@ fn toggle(app: &AppHandle) {
     }
 }
 
+fn bind(app: &AppHandle, accelerator: &str) -> Result<(), String> {
+    app.global_shortcut()
+        .on_shortcut(accelerator, |app, _shortcut, event| {
+            if event.state == ShortcutState::Pressed {
+                toggle(app);
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
 pub fn register(app: &AppHandle) {
     let _ = &HIDDEN;
-    let result = app.global_shortcut().on_shortcut(ACCELERATOR, |app, _shortcut, event| {
-        if event.state == ShortcutState::Pressed {
-            toggle(app);
+    let accelerator = store::get_boss_key();
+    if !accelerator.is_empty() {
+        match bind(app, &accelerator) {
+            Ok(()) => REGISTERED.store(true, Ordering::Relaxed),
+            Err(e) => eprintln!("老板键 {accelerator} 注册失败，可能被其他 App 占用：{e}"),
         }
-    });
-    match result {
-        Ok(()) => REGISTERED.store(true, Ordering::Relaxed),
-        Err(e) => eprintln!("老板键 {ACCELERATOR} 注册失败，可能被其他 App 占用：{e}"),
     }
+    *CURRENT.lock().unwrap() = accelerator;
+}
+
+/// 换成新快捷键，传空串即关掉；新键注册不上就退回原来的，不保存
+pub fn set(app: &AppHandle, accelerator: &str) -> R<Value> {
+    let accelerator = accelerator.trim();
+    {
+        let mut current = CURRENT.lock().unwrap();
+        if REGISTERED.swap(false, Ordering::Relaxed) {
+            let _ = app.global_shortcut().unregister(current.as_str());
+        }
+        if !accelerator.is_empty() {
+            if let Err(e) = bind(app, accelerator) {
+                eprintln!("老板键 {accelerator} 注册失败：{e}");
+                if !current.is_empty() && bind(app, &current).is_ok() {
+                    REGISTERED.store(true, Ordering::Relaxed);
+                }
+                return Err("这个快捷键用不了，可能被系统或其他 App 占用，换一个试试".into());
+            }
+            REGISTERED.store(true, Ordering::Relaxed);
+        }
+        *current = accelerator.to_string();
+    }
+    store::save_boss_key(accelerator);
+    Ok(status())
 }
