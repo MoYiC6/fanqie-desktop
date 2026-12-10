@@ -483,7 +483,7 @@ export default function Reader() {
   const fontStack = fontStackOf(settings.fontFamily, fontsReady);
   // 阅读主题只作用于阅读页；antd 浮层（Aa 面板、抽屉）挂在容器内，才能拿到同一套颜色变量
   // 漫画整页固定用夜间配色（顶栏、底栏、弹层一起），不跟随阅读主题
-  const readerDark = comic || settings.theme === 'night' || (settings.theme === 'auto' && appDark);
+  const readerDark = comic || settings.theme === 'night' || settings.theme === 'ink' || (settings.theme === 'auto' && appDark);
   const showChrome = chromeVisible || settingsOpen || tocOpen || preview !== null;
   const curIdx = chapters.findIndex((c) => c.id === currentId);
   const curChapter = chapters[curIdx];
