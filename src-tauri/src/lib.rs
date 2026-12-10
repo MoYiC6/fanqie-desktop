@@ -523,7 +523,6 @@ macro_rules! handlers {
             store_get_bookmarks,
             store_save_bookmarks,
             app_get_boss_key,
-            app_set_boss_key,
             moyu_get_prefs,
             moyu_save_prefs,
             store_get_settings,
@@ -592,7 +591,7 @@ pub fn run() {
             updater::check(handle);
             Ok(())
         })
-        .invoke_handler(handlers!(app_set_appearance, moyu_open, moyu_close))
+        .invoke_handler(handlers!(app_set_appearance, app_set_boss_key, moyu_open, moyu_close))
         .run(tauri::generate_context!())
         .expect("启动失败");
 }
