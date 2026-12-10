@@ -149,7 +149,7 @@ pub async fn search(query: &str, _page: i64) -> Value {
     match run.await {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("Search error: {e}");
+            crate::applog!("Search error: {e}");
             empty_result()
         }
     }
@@ -191,7 +191,7 @@ pub async fn get_book_detail(book_id: &str) -> Value {
     match get_page_state(book_id).await {
         Ok(state) => normalize_web_book(&state["page"]).unwrap_or(Value::Null),
         Err(e) => {
-            eprintln!("BookDetail error: {e}");
+            crate::applog!("BookDetail error: {e}");
             Value::Null
         }
     }
@@ -201,7 +201,7 @@ pub async fn get_chapters(book_id: &str) -> Value {
     let state = match get_page_state(book_id).await {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("Chapters error: {e}");
+            crate::applog!("Chapters error: {e}");
             return json!([]);
         }
     };
@@ -260,7 +260,7 @@ async fn inline_font_css(css: &str) -> String {
                 let data_url = format!("data:{mime};base64,{}", crate::crypto::base64_encode(&buf));
                 result = result.replacen(whole, &format!("url(\"{data_url}\")"), 1);
             }
-            Err(e) => eprintln!("Font fetch failed: {e}"),
+            Err(e) => crate::applog!("Font fetch failed: {e}"),
         }
     }
     result
@@ -288,7 +288,7 @@ pub async fn get_chapter_content(item_id: &str) -> Value {
         Ok(json!({ "content": content, "fontCss": font_css }))
     };
     run.await.unwrap_or_else(|e| {
-        eprintln!("ChapterContent error: {e}");
+        crate::applog!("ChapterContent error: {e}");
         json!({ "content": "", "fontCss": "" })
     })
 }
@@ -360,7 +360,7 @@ pub async fn get_ranking(rank_id: &str, page: i64) -> Value {
         Ok(json!({ "books": books, "total": total, "hasMore": offset + (list.len() as i64) < total }))
     };
     run.await.unwrap_or_else(|e| {
-        eprintln!("Ranking error: {e}");
+        crate::applog!("Ranking error: {e}");
         empty_result()
     })
 }
@@ -403,7 +403,7 @@ pub async fn get_emojis() -> Value {
     match fetch.await {
         Ok(v) => EMOJIS.get_or_init(|| async { v }).await.clone(),
         Err(e) => {
-            eprintln!("Emoji error: {e}");
+            crate::applog!("Emoji error: {e}");
             json!({})
         }
     }

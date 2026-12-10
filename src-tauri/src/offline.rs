@@ -92,7 +92,7 @@ fn write_file(flag: &AtomicU8, path: PathBuf, text: &str) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Err(e) = std::fs::write(&path, text) {
-        eprintln!("离线文件写盘失败 {}: {e}", path.display());
+        crate::applog!("离线文件写盘失败 {}: {e}", path.display());
     }
 }
 
@@ -309,7 +309,7 @@ async fn run(api: Arc<AppApi>, mut m: Meta, ids: Vec<String>, flag: Arc<AtomicU8
             }
             Err(e) => {
                 errors += 1;
-                eprintln!("离线下载 {book_id} 出错（第 {errors} 次）: {e}");
+                crate::applog!("离线下载 {book_id} 出错（第 {errors} 次）: {e}");
                 if errors >= MAX_ERRORS {
                     m.state = "error".into();
                     m.error = e;

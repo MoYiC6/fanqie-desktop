@@ -1,5 +1,6 @@
-import { Modal } from 'antd';
-import { GithubOutlined, MessageOutlined } from '@ant-design/icons';
+import { Modal, message } from 'antd';
+import { FileTextOutlined, GithubOutlined, MessageOutlined } from '@ant-design/icons';
+import { openLogDir } from '@/services/api';
 import logo from '@/assets/logo.png';
 
 const REPO = 'https://github.com/MoYiC6/fanqie-desktop';
@@ -34,6 +35,14 @@ export default function AboutModal({ open, onClose }: Props) {
           <a className="about-btn" href={`${REPO}/issues`} target="_blank" rel="noreferrer">
             <MessageOutlined /> 反馈问题
           </a>
+          {/* 反馈问题时把选中的 app.log 一起发过来 */}
+          <button
+            className="about-btn"
+            title="反馈问题时请附上这个文件"
+            onClick={() => openLogDir().catch((e: Error) => message.error(e.message || '打开日志文件夹失败'))}
+          >
+            <FileTextOutlined /> 打开日志
+          </button>
         </div>
 
         <section className="about-section">

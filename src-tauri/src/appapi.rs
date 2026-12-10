@@ -35,7 +35,8 @@ const DEVICE_BRANDS: [&str; 12] = [
 ];
 
 const TIMEOUT: u64 = 30;
-const INTERVAL: Duration = Duration::from_secs(6);
+/// 正文请求间隔：单章接口实测 1 秒一章连续取没有被限流
+const INTERVAL: Duration = Duration::from_secs(1);
 const BATCH_SIZE: usize = 30;
 const MAX_DEVICES: u32 = 3;
 
@@ -470,7 +471,7 @@ impl AppApi {
     /// 启动时预热：提前注册设备和正文密钥，避免用户第一次读书时才等这两次请求
     pub async fn warm(&self) {
         if let Err(e) = self.ready().await {
-            eprintln!("预热设备注册失败，留待首次使用时重试: {e}");
+            crate::applog!("预热设备注册失败，留待首次使用时重试: {e}");
         }
     }
 
@@ -519,23 +520,52 @@ impl AppApi {
             .await
     }
 
+    /// 逐章取正文。批量接口 reader/batch_full 自 2026-12 起对所有设备都返回 code 110，
+    /// 单章接口 reader/full/v 照常可用，同一台设备、同一把密钥
     async fn fetch_batch(&self, item_ids: &[String], book_id: &str) -> R<HashMap<String, String>> {
         let rd = self.ready().await?;
+        let mut result = HashMap::new();
+        let mut invalid = 0;
+        for item_id in item_ids {
+            let got = match self.fetch_one(&rd, item_id, book_id).await {
+                Ok(g) => g,
+                // 设备作废要交给上层恢复；已经拿到的先带回去，没拿到的下一轮再取
+                Err(e) if result.is_empty() || e.contains("作废") => return Err(e),
+                Err(e) => {
+                    crate::applog!("正文 {item_id} 请求失败，本批先带回已取到的 {} 章: {e}", result.len());
+                    break;
+                }
+            };
+            match got {
+                Some(Ok(text)) => {
+                    result.insert(item_id.clone(), text);
+                }
+                Some(Err(())) => invalid += 1,
+                None => {}
+            }
+        }
+        if result.is_empty() && invalid > 0 {
+            return Err("正文密钥失效，需要重新注册".into());
+        }
+        Ok(result)
+    }
+
+    /// 取一章：Ok(None) 是这章没有正文（如未购买），Ok(Some(Err)) 是密钥解不开
+    async fn fetch_one(&self, rd: &Ready, item_id: &str, book_id: &str) -> R<Option<Result<String, ()>>> {
         self.throttle().await;
         let url = format!(
-            "{APP_BASE}/reader/batch_full/v?{}",
+            "{APP_BASE}/reader/full/v?{}",
             build_query(
                 &rd.device,
                 &[
-                    ("item_ids", item_ids.join(",")),
                     ("book_id", if book_id.is_empty() { "0".into() } else { book_id.to_string() }),
-                    ("novel_text_type", "1".into()),
-                    ("req_type", "1".into()),
+                    ("item_id", item_id.to_string()),
                 ],
             )
         );
-        let res = self.signed_get(&url, TIMEOUT).await?;
+        let res = self.signed_get(&url, TIMEOUT).await;
         *self.last_request.lock().unwrap() = Some(Instant::now());
+        let res = res?;
         if res.status != 200 {
             return Err(format!("章节接口返回 HTTP {}", res.status));
         }
@@ -543,46 +573,40 @@ impl AppApi {
             return Err("章节接口返回空响应（设备可能被作废）".into());
         }
         let payload = parse_json(&res.body)?;
-        let data = payload["data"].as_object().filter(|d| !d.is_empty());
-        let Some(data) = data else {
-            return Err("章节接口返回空响应（设备可能被作废）".into());
+        match payload["code"].as_i64() {
+            Some(0) => {}
+            Some(110) => return Err("章节接口拒绝了这台设备（code 110，设备可能被作废）".into()),
+            code => {
+                crate::applog!("正文 {item_id} 接口返回 code {:?}: {}", code, str_of(&payload["message"]));
+                return Ok(None);
+            }
+        }
+        let item = &payload["data"];
+        let content = str_of(&item["content"]);
+        if content.is_empty() {
+            return Ok(None);
+        }
+        if content == "Invalid" {
+            return Ok(Some(Err(())));
+        }
+        let raw = base64_decode(&content)?;
+        if raw.len() < 16 {
+            return Ok(None);
+        }
+        // crypt_status 实测为 0 时正文也是加密的，按 key_version 对应注册时拿到的那把密钥
+        let Ok(mut plain) = aes_cbc_decrypt(&rd.key, &raw[..16], &raw[16..]) else {
+            return Ok(Some(Err(())));
         };
-
-        let mut result = HashMap::new();
-        let mut invalid = 0;
-        for (item_id, item) in data {
-            let content = str_of(&item["content"]);
-            if content.is_empty() || content == "Invalid" {
-                if content == "Invalid" {
-                    invalid += 1;
-                }
-                continue;
+        if item["compress_status"].as_i64() == Some(1) {
+            use std::io::Read;
+            let mut out = Vec::new();
+            // 密钥过期时服务端照常返回，只是 AES 解出来是乱码：按密钥失效处理，让上层重新注册
+            if flate2::read::GzDecoder::new(&plain[..]).read_to_end(&mut out).is_err() {
+                return Ok(Some(Err(())));
             }
-            let raw = base64_decode(&content)?;
-            if raw.len() < 16 {
-                continue;
-            }
-            let mut plain = aes_cbc_decrypt(&rd.key, &raw[..16], &raw[16..])?;
-            if item["compress_status"].as_i64() == Some(1) {
-                use std::io::Read;
-                let mut out = Vec::new();
-                // 密钥过期时服务端照常返回，只是 AES 解出来是乱码：按密钥失效处理，让上层重新注册
-                if flate2::read::GzDecoder::new(&plain[..]).read_to_end(&mut out).is_err() {
-                    invalid += 1;
-                    continue;
-                }
-                plain = out;
-            }
-            let Ok(text) = String::from_utf8(plain) else {
-                invalid += 1;
-                continue;
-            };
-            result.insert(item_id.clone(), text);
+            plain = out;
         }
-        if result.is_empty() && invalid > 0 {
-            return Err("正文密钥失效，需要重新注册".into());
-        }
-        Ok(result)
+        Ok(Some(String::from_utf8(plain).map_err(|_| ())))
     }
 
     /// 批量取章节正文 xhtml：{ 章节 id → xhtml }。拿不到的章节不在结果里
@@ -612,7 +636,7 @@ impl AppApi {
                 let got = match self.fetch_batch(batch, book_id).await {
                     Ok(g) => g,
                     // 设备被作废：实测立即重新注册就能用，不必先等
-                    Err(e) if e.contains("空响应") => {
+                    Err(e) if e.contains("作废") => {
                         self.recover_device().await?;
                         self.fetch_batch(batch, book_id).await?
                     }

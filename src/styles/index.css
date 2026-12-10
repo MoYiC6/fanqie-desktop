@@ -1497,6 +1497,12 @@ body {
   transition: background 0.15s;
 }
 
+button.about-btn {
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .about-btn:hover {
   background: var(--hover-bg);
   color: var(--text-primary);

@@ -1,6 +1,7 @@
 #![recursion_limit = "512"]
 
 mod account;
+mod applog;
 mod appapi;
 mod bosskey;
 mod chapters;
@@ -36,7 +37,7 @@ async fn api_search(api: Api<'_>, query: String, page: Option<i64>) -> R<Value> 
     match api.search_books(&query).await {
         Ok(v) => Ok(v),
         Err(e) => {
-            eprintln!("App 搜索失败，回退 Web 搜索: {e}");
+            crate::applog!("App 搜索失败，回退 Web 搜索: {e}");
             Ok(webapi::search(&query, page.unwrap_or(0)).await)
         }
     }
@@ -66,11 +67,26 @@ async fn api_chapters(book_id: String) -> R<Value> {
 // 优先 App API，无章节限制且无字体加密。prefetch 为真是提前取下一章，给用户正在等的请求让路
 #[tauri::command]
 async fn api_chapter_content(api: Api<'_>, item_id: String, prefetch: Option<bool>) -> R<Value> {
-    match chapters::get_chapter(api.inner().clone(), &item_id, prefetch.unwrap_or(false)).await {
+    let prefetch = prefetch.unwrap_or(false);
+    let mut got = chapters::get_chapter(api.inner().clone(), &item_id, prefetch).await;
+    // 等的是别的请求顺带预取的这章、它只取一轮没拿到：单独再取一次，别直接降级成网页
+    if matches!(&got, Err(e) if e == chapters::PREFETCH_MISS) {
+        got = chapters::get_chapter(api.inner().clone(), &item_id, prefetch).await;
+    }
+    match got {
         Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
+        // 预取不走网页兜底：网页只给开头一段试读，进了前端缓存，用户翻过去读到的就是残章
+        Err(e) if prefetch => {
+            crate::applog!("正文 {item_id} 预取失败，不回退 Web: {e}");
+            Err(e)
+        }
         Err(e) => {
-            eprintln!("App API 失败，回退 Web API: {e}");
-            Ok(webapi::get_chapter_content(&item_id).await)
+            crate::applog!("正文 {item_id} App 失败，回退 Web API: {e}");
+            let mut web = webapi::get_chapter_content(&item_id).await;
+            crate::applog!("正文 {item_id} Web 返回 {} 字", str_of(&web["content"]).chars().count());
+            // 网页版多半只有开头一段，标出来让前端提示并允许重取
+            web["partial"] = json!(true);
+            Ok(web)
         }
     }
 }
@@ -474,6 +490,15 @@ async fn moyu_save_prefs(patch: Value) -> R<Value> {
     Ok(store::save_moyu(patch))
 }
 
+/// 在访达/资源管理器里选中日志文件，用户反馈问题时直接拖给开发者
+#[tauri::command]
+async fn app_open_log_dir(app: tauri::AppHandle) -> R<()> {
+    use tauri_plugin_opener::OpenerExt;
+    // 顺手写一行，保证文件存在，选中时不会扑空
+    crate::applog!("打开日志文件夹 v{}", env!("CARGO_PKG_VERSION"));
+    app.opener().reveal_item_in_dir(applog::dir().join("app.log")).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn app_get_appearance() -> R<String> {
     Ok(store::get_appearance())
@@ -523,7 +548,6 @@ macro_rules! handlers {
             store_get_bookmarks,
             store_save_bookmarks,
             app_get_boss_key,
-            app_set_boss_key,
             moyu_get_prefs,
             moyu_save_prefs,
             store_get_settings,
@@ -558,6 +582,7 @@ pub fn run() {
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             util::init_root(root.clone());
+            crate::applog!("启动 v{} {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
             // 旧版（Electron）的数据目录叫 fanqie-desktop，与新目录同级
             if let Some(parent) = root.parent() {
                 store::migrate_legacy(&parent.join("fanqie-desktop").join("data"));
@@ -592,7 +617,7 @@ pub fn run() {
             updater::check(handle);
             Ok(())
         })
-        .invoke_handler(handlers!(app_set_appearance, moyu_open, moyu_close))
+        .invoke_handler(handlers!(app_set_appearance, app_set_boss_key, app_open_log_dir, moyu_open, moyu_close))
         .run(tauri::generate_context!())
         .expect("启动失败");
 }

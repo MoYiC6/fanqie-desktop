@@ -1,9 +1,13 @@
 ## 更新内容
 
+### 问题修复
+
+- **正文只显示开头一小段**：番茄停用了批量正文接口，App 接口取不到正文，每章都退回成网页版试读片段。现在改用单章接口，又能读到完整章节，翻章也更快了（[f26f412](https://github.com/MoYiC6/fanqie-desktop/commit/f26f412)）
+- **残章提示**：万一 App 接口又取不到正文、只能显示网页版内容，章节末尾会提示内容可能不完整，可以点「重新获取」；预取下一章失败时也不再拿网页残章充数（[504ba5f](https://github.com/MoYiC6/fanqie-desktop/commit/504ba5f)）
+
 ### 新功能
 
-- **更多阅读主题**：新增羊皮纸、护眼绿、雾蓝、墨黑四种阅读主题，在阅读页「Aa」面板里切换；墨黑是纯黑底，适合关灯阅读和 OLED 屏（[bf55c24](https://github.com/MoYiC6/fanqie-desktop/commit/bf55c24)，[#11](https://github.com/MoYiC6/fanqie-desktop/issues/11)）
-- **老板键可修改或关闭**：侧栏新增设置入口，可以录制新的组合键或关掉老板键；新组合键被占用注册不上时自动退回原来的键（[5897fbe](https://github.com/MoYiC6/fanqie-desktop/commit/5897fbe)）
+- **运行日志**：「关于」里新增「打开日志」，反馈问题时把选中的 `app.log` 一起发过来，方便定位。日志不含设备号等敏感参数，最多占用约 2MB，自动轮转（[b80b264](https://github.com/MoYiC6/fanqie-desktop/commit/b80b264)）
 
 > 1.2.1 及以后的版本会在应用内自动更新到这一版；1.2.0 及更早版本需要手动下载安装一次。
 

@@ -1,10 +1,10 @@
-//! 正文缓存：内存 + 磁盘。App 接口两次请求之间要隔 6 秒，所以没缓存的章节顺带把后面几章一起取回来。
+//! 正文缓存：内存 + 磁盘。App 接口两次请求之间要隔一段时间，所以没缓存的章节顺带把后面几章一起取回来。
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,6 +16,8 @@ use crate::util::{chapter_cache_dir, str_of, R};
 
 /// 一次请求顺带取后面几章（接口单次最多 30 章）
 const PREFETCH: usize = 4;
+/// 顺带预取的那几章没拿到时给等它的请求的错误，调用方据此单独重取
+pub const PREFETCH_MISS: &str = "预取未拿到";
 const MEM_SIZE: usize = 50;
 /// 磁盘上最多留多少章，超出删最旧的
 const DISK_SIZE: usize = 2000;
@@ -76,7 +78,7 @@ struct Cache {
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
-/// 取正文的通道：阅读页和离线下载排一条队，接口的 6 秒间隔只认最后一次请求，两边同时发会挤在一起
+/// 取正文的通道：阅读页和离线下载排一条队，接口的请求间隔只认最后一次请求，两边同时发会挤在一起
 static LANE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// 正在排队或正在取的阅读请求数；有它在，离线下载先让路
 static READERS: AtomicUsize = AtomicUsize::new(0);
@@ -129,7 +131,7 @@ fn write_cached(id: &str, data: &ChapterData) {
     if std::fs::create_dir_all(&dir).is_ok() {
         if let Ok(text) = serde_json::to_string(data) {
             if let Err(e) = std::fs::write(file(id), text) {
-                eprintln!("正文缓存写盘失败: {e}");
+                crate::applog!("正文缓存写盘失败: {e}");
             }
         }
     }
@@ -218,6 +220,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
         let mut senders = senders;
         let pos = senders.iter().position(|(k, _)| *k == id).expect("当前章必在批次里");
         let (_, current_tx) = senders.remove(pos);
+        let started = Instant::now();
         let current: R<ChapterData> = match api.fetch_chapters(&[id.clone()], &book_id, 3).await {
             Ok(mut got) => match got.remove(&id).and_then(|x| to_data(&x)) {
                 Some(data) => {
@@ -228,6 +231,12 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
             },
             Err(e) => Err(e),
         };
+        let kind = if background { "预取" } else { "阅读" };
+        let secs = started.elapsed().as_secs_f32();
+        match &current {
+            Ok(d) => crate::applog!("正文 {id} {kind} App 成功 {} 字 {secs:.1}s", d.content.chars().count()),
+            Err(e) => crate::applog!("正文 {id} {kind} App 失败 {secs:.1}s: {e}"),
+        }
         with(|c| c.inflight.remove(&id));
         let _ = current_tx.send(Some(current.clone()));
         drop(lane);
@@ -236,18 +245,25 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
         let mut out: HashMap<String, ChapterData> = HashMap::new();
         if current.is_ok() && !senders.is_empty() {
             let rest: Vec<String> = senders.iter().map(|(k, _)| k.clone()).collect();
-            if let Ok(got) = fetch_background(&api, &rest, &book_id).await {
-                for (k, data) in got {
-                    write_cached(&k, &data);
-                    out.insert(k, data);
+            match fetch_background(&api, &rest, &book_id).await {
+                Ok(got) => {
+                    for (k, data) in got {
+                        write_cached(&k, &data);
+                        out.insert(k, data);
+                    }
+                    if out.len() < rest.len() {
+                        let missed: Vec<&String> = rest.iter().filter(|k| !out.contains_key(*k)).collect();
+                        crate::applog!("顺带预取 {} 章，没拿到 {missed:?}", rest.len());
+                    }
                 }
+                Err(e) => crate::applog!("顺带预取 {} 章失败: {e}", rest.len()),
             }
         }
         for (k, tx) in senders {
             let result = match (&current, out.get(&k)) {
                 (_, Some(d)) => Ok(d.clone()),
                 (Err(e), None) => Err(e.clone()),
-                (Ok(_), None) => Err("预取未拿到".to_string()),
+                (Ok(_), None) => Err(PREFETCH_MISS.to_string()),
             };
             with(|c| c.inflight.remove(&k));
             let _ = tx.send(Some(result));
@@ -257,7 +273,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
     wait(rx).await
 }
 
-/// 后台请求排队：阅读页有请求在排队就先让它。6 秒间隔在拿通道之前等完，
+/// 后台请求排队：阅读页有请求在排队就先让它。请求间隔在拿通道之前等完，
 /// 免得占着通道干等，让这期间来的阅读请求白白排在后面
 async fn background_lane(api: &AppApi) -> tokio::sync::MutexGuard<'static, ()> {
     loop {
@@ -284,7 +300,7 @@ pub async fn fetch_background(api: &AppApi, ids: &[String], book_id: &str) -> R<
 pub async fn warm_up(api: Arc<AppApi>, item_id: &str, book_id: &str) {
     match fetch_background(&api, &[item_id.to_string()], book_id).await {
         Ok(got) => got.iter().for_each(|(k, d)| write_cached(k, d)),
-        Err(e) => eprintln!("启动时取正文失败: {e}"),
+        Err(e) => crate::applog!("启动时取正文失败: {e}"),
     }
 }
 

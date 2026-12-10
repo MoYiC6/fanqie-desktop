@@ -143,6 +143,8 @@ export interface ChapterContent {
   fontCss: string;
   paraIdx?: number[];
   images?: ComicImage[];
+  /** App 接口没取到、退回网页版的内容，多半只有开头一段 */
+  partial?: boolean;
 }
 
 /** 听书音色：AI 朗读的 key 是音色 id，真人主播的 key 是 abook:有声书 id */

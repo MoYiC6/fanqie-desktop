@@ -102,6 +102,14 @@ const SegmentView = memo(function SegmentView({ seg, fontStack, loggedIn, onComm
           </p>
         );
       })}
+      {status === 'ready' && seg.partial && (
+        <div className="reader-seg-status error">
+          <p>App 接口没取到这一章，上面是网页版内容，可能只有开头一部分。</p>
+          <div className="reader-seg-actions">
+            <button onClick={() => onRetry(chapter.id)}>重新获取</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 });
