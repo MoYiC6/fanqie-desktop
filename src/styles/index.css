@@ -1338,6 +1338,68 @@ body {
   margin-left: 0;
 }
 
+/* ---------- 设置 ---------- */
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-section h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-section p {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.shortcut-recorder {
+  flex: 1;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.shortcut-recorder:hover {
+  background: var(--hover-bg);
+}
+
+.shortcut-recorder.recording {
+  border-color: var(--accent);
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.settings-link {
+  flex: none;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.settings-section .settings-warn {
+  color: var(--danger, #d4380d);
+}
+
 /* ---------- 关于 / 开源 ---------- */
 .about-modal {
   display: flex;

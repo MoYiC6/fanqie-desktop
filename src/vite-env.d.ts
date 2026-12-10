@@ -62,8 +62,9 @@ interface NativeAPI {
   fontRemove(id: string): Promise<import('./types').CustomFont[]>;
   getAppearance(): Promise<import('./types').Appearance>;
   setAppearance(mode: import('./types').Appearance): Promise<import('./types').Appearance>;
-  /** 老板键 ⌥+Q 是否注册成功（被其他 App 占用时为 false） */
-  bossKeyRegistered(): Promise<boolean>;
+  getBossKey(): Promise<import('./types').BossKey>;
+  /** 换老板键，空串即关掉；注册不上时抛错并保留原来的 */
+  setBossKey(accelerator: string): Promise<import('./types').BossKey>;
   isFullScreen(): Promise<boolean>;
   toggleFullScreen(): Promise<void>;
   /** 打开摸鱼窗口，从这一章的第 para 段接着读，主窗口随之隐藏 */

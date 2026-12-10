@@ -10,11 +10,13 @@ import {
   SunOutlined,
   MoonOutlined,
   GithubOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { useAccount } from '@/stores/account';
 import { useBookshelf } from '@/stores/bookshelf';
 import { useTheme, appearanceLabel } from '@/stores/theme';
 import AboutModal from '@/components/AboutModal';
+import SettingsModal, { formatAccelerator } from '@/components/SettingsModal';
 import * as api from '@/services/api';
 
 const appearanceIcon = {
@@ -36,6 +38,7 @@ export default function Layout() {
   const { user, ready, init, openLogin, logout } = useAccount();
   const { appearance, cycle } = useTheme();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // 启动时恢复登录态，再加载书架（登录了就顺带拉一次云书架）
   useEffect(() => {
@@ -45,8 +48,8 @@ export default function Layout() {
   useEffect(() => {
     if (bossKeyChecked) return;
     bossKeyChecked = true;
-    api.bossKeyRegistered().then((ok) => {
-      if (!ok) message.warning('老板键 ⌥+Q 被其他 App 占用，暂时无法使用');
+    api.getBossKey().then(({ accelerator, registered }) => {
+      if (accelerator && !registered) message.warning(`老板键 ${formatAccelerator(accelerator)} 被其他 App 占用，可在设置里换一个`);
     });
   }, []);
 
@@ -99,6 +102,11 @@ export default function Layout() {
               {appearanceIcon[appearance]}
             </button>
           </Tooltip>
+          <Tooltip title="设置" placement="top">
+            <button className="appearance-btn" onClick={() => setSettingsOpen(true)}>
+              <SettingOutlined />
+            </button>
+          </Tooltip>
           <Tooltip title="开源与关于" placement="top">
             <button className="appearance-btn" onClick={() => setAboutOpen(true)}>
               <GithubOutlined />
@@ -107,6 +115,7 @@ export default function Layout() {
         </div>
       </aside>
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <div className="titlebar-drag" data-tauri-drag-region />
       <main className="content">
         <Outlet />
