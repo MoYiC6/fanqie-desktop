@@ -1,4 +1,4 @@
-//! 正文缓存：内存 + 磁盘。App 接口两次请求之间要隔 6 秒，所以没缓存的章节顺带把后面几章一起取回来。
+//! 正文缓存：内存 + 磁盘。App 接口两次请求之间要隔一段时间，所以没缓存的章节顺带把后面几章一起取回来。
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -78,7 +78,7 @@ struct Cache {
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
-/// 取正文的通道：阅读页和离线下载排一条队，接口的 6 秒间隔只认最后一次请求，两边同时发会挤在一起
+/// 取正文的通道：阅读页和离线下载排一条队，接口的请求间隔只认最后一次请求，两边同时发会挤在一起
 static LANE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// 正在排队或正在取的阅读请求数；有它在，离线下载先让路
 static READERS: AtomicUsize = AtomicUsize::new(0);
@@ -273,7 +273,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
     wait(rx).await
 }
 
-/// 后台请求排队：阅读页有请求在排队就先让它。6 秒间隔在拿通道之前等完，
+/// 后台请求排队：阅读页有请求在排队就先让它。请求间隔在拿通道之前等完，
 /// 免得占着通道干等，让这期间来的阅读请求白白排在后面
 async fn background_lane(api: &AppApi) -> tokio::sync::MutexGuard<'static, ()> {
     loop {
