@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -218,6 +218,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
         let mut senders = senders;
         let pos = senders.iter().position(|(k, _)| *k == id).expect("当前章必在批次里");
         let (_, current_tx) = senders.remove(pos);
+        let started = Instant::now();
         let current: R<ChapterData> = match api.fetch_chapters(&[id.clone()], &book_id, 3).await {
             Ok(mut got) => match got.remove(&id).and_then(|x| to_data(&x)) {
                 Some(data) => {
@@ -228,6 +229,12 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
             },
             Err(e) => Err(e),
         };
+        let kind = if background { "预取" } else { "阅读" };
+        let secs = started.elapsed().as_secs_f32();
+        match &current {
+            Ok(d) => crate::applog!("正文 {id} {kind} App 成功 {} 字 {secs:.1}s", d.content.chars().count()),
+            Err(e) => crate::applog!("正文 {id} {kind} App 失败 {secs:.1}s: {e}"),
+        }
         with(|c| c.inflight.remove(&id));
         let _ = current_tx.send(Some(current.clone()));
         drop(lane);
@@ -236,11 +243,18 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
         let mut out: HashMap<String, ChapterData> = HashMap::new();
         if current.is_ok() && !senders.is_empty() {
             let rest: Vec<String> = senders.iter().map(|(k, _)| k.clone()).collect();
-            if let Ok(got) = fetch_background(&api, &rest, &book_id).await {
-                for (k, data) in got {
-                    write_cached(&k, &data);
-                    out.insert(k, data);
+            match fetch_background(&api, &rest, &book_id).await {
+                Ok(got) => {
+                    for (k, data) in got {
+                        write_cached(&k, &data);
+                        out.insert(k, data);
+                    }
+                    if out.len() < rest.len() {
+                        let missed: Vec<&String> = rest.iter().filter(|k| !out.contains_key(*k)).collect();
+                        crate::applog!("顺带预取 {} 章，没拿到 {missed:?}", rest.len());
+                    }
                 }
+                Err(e) => crate::applog!("顺带预取 {} 章失败: {e}", rest.len()),
             }
         }
         for (k, tx) in senders {

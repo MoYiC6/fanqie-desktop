@@ -70,8 +70,10 @@ async fn api_chapter_content(api: Api<'_>, item_id: String, prefetch: Option<boo
     match chapters::get_chapter(api.inner().clone(), &item_id, prefetch.unwrap_or(false)).await {
         Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
         Err(e) => {
-            crate::applog!("App API 失败，回退 Web API: {e}");
-            Ok(webapi::get_chapter_content(&item_id).await)
+            crate::applog!("正文 {item_id} App 失败，回退 Web API: {e}");
+            let web = webapi::get_chapter_content(&item_id).await;
+            crate::applog!("正文 {item_id} Web 返回 {} 字", str_of(&web["content"]).chars().count());
+            Ok(web)
         }
     }
 }
