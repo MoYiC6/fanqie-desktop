@@ -15,6 +15,8 @@ export interface Segment {
   images: ComicImage[];
   commentStats: Record<string, number>;
   error?: string;
+  /** 网页版兜底的残章，显示提示并允许重取 */
+  partial?: boolean;
 }
 
 interface ChapterData {
@@ -22,6 +24,7 @@ interface ChapterData {
   fontCss: string;
   paraIdx: number[];
   images: ComicImage[];
+  partial: boolean;
 }
 
 /** 当前章前后各保留几章，更远的从 DOM 卸载 */
@@ -43,7 +46,9 @@ function fetchChapter(id: string, prefetch = false): Promise<ChapterData> {
   const p = api.chapterContent(id, prefetch).then((r) => {
     const images = r.images || [];
     if (!r.content && !images.length) throw new Error('未能获取正文，可能需要登录或网络异常');
-    return { content: r.content, fontCss: r.fontCss || '', paraIdx: r.paraIdx || [], images };
+    // 残章不缓存，下次进这章重新向 App 接口要
+    if (r.partial && cache.get(id) === p) cache.delete(id);
+    return { content: r.content, fontCss: r.fontCss || '', paraIdx: r.paraIdx || [], images, partial: !!r.partial };
   });
   // 失败的请求不留在缓存里，重试时重新发
   p.catch(() => cache.delete(id));
@@ -152,8 +157,8 @@ export const useReader = create<ReaderState>((set, get) => {
 
     retry: (chapterId) => {
       const seg = get().segments.find((g) => g.chapter.id === chapterId);
-      if (!seg || seg.status !== 'error') return;
-      patchSeg(chapterId, { status: 'loading', error: undefined });
+      if (!seg || (seg.status !== 'error' && !seg.partial)) return;
+      patchSeg(chapterId, { status: 'loading', error: undefined, partial: false });
       load(seg.chapter);
     },
 

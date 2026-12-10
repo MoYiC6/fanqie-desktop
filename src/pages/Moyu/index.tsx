@@ -214,7 +214,11 @@ const segCache = new Map<string, Promise<Segment>>();
 function fetchSegment(chapter: Chapter, prefetch = false): Promise<Segment> {
   let p = segCache.get(chapter.id);
   if (!p) {
-    p = api.chapterContent(chapter.id, prefetch).then(({ content }) => ({ chapter, paras: splitParagraphs(content || '') }));
+    p = api.chapterContent(chapter.id, prefetch).then(({ content, partial }) => {
+      // 网页版残章不缓存，下次接到这章重新取
+      if (partial) segCache.delete(chapter.id);
+      return { chapter, paras: splitParagraphs(content || '') };
+    });
     p.catch(() => segCache.delete(chapter.id));
     segCache.set(chapter.id, p);
   }

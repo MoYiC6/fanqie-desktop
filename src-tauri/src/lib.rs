@@ -67,12 +67,25 @@ async fn api_chapters(book_id: String) -> R<Value> {
 // 优先 App API，无章节限制且无字体加密。prefetch 为真是提前取下一章，给用户正在等的请求让路
 #[tauri::command]
 async fn api_chapter_content(api: Api<'_>, item_id: String, prefetch: Option<bool>) -> R<Value> {
-    match chapters::get_chapter(api.inner().clone(), &item_id, prefetch.unwrap_or(false)).await {
+    let prefetch = prefetch.unwrap_or(false);
+    let mut got = chapters::get_chapter(api.inner().clone(), &item_id, prefetch).await;
+    // 等的是别的请求顺带预取的这章、它只取一轮没拿到：单独再取一次，别直接降级成网页
+    if matches!(&got, Err(e) if e == chapters::PREFETCH_MISS) {
+        got = chapters::get_chapter(api.inner().clone(), &item_id, prefetch).await;
+    }
+    match got {
         Ok(d) => Ok(json!({ "content": d.content, "fontCss": "", "paraIdx": d.para_idx, "images": d.images })),
+        // 预取不走网页兜底：网页只给开头一段试读，进了前端缓存，用户翻过去读到的就是残章
+        Err(e) if prefetch => {
+            crate::applog!("正文 {item_id} 预取失败，不回退 Web: {e}");
+            Err(e)
+        }
         Err(e) => {
             crate::applog!("正文 {item_id} App 失败，回退 Web API: {e}");
-            let web = webapi::get_chapter_content(&item_id).await;
+            let mut web = webapi::get_chapter_content(&item_id).await;
             crate::applog!("正文 {item_id} Web 返回 {} 字", str_of(&web["content"]).chars().count());
+            // 网页版多半只有开头一段，标出来让前端提示并允许重取
+            web["partial"] = json!(true);
             Ok(web)
         }
     }

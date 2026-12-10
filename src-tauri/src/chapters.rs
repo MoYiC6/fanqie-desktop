@@ -16,6 +16,8 @@ use crate::util::{chapter_cache_dir, str_of, R};
 
 /// 一次请求顺带取后面几章（接口单次最多 30 章）
 const PREFETCH: usize = 4;
+/// 顺带预取的那几章没拿到时给等它的请求的错误，调用方据此单独重取
+pub const PREFETCH_MISS: &str = "预取未拿到";
 const MEM_SIZE: usize = 50;
 /// 磁盘上最多留多少章，超出删最旧的
 const DISK_SIZE: usize = 2000;
@@ -261,7 +263,7 @@ pub async fn get_chapter(api: Arc<AppApi>, item_id: &str, background: bool) -> R
             let result = match (&current, out.get(&k)) {
                 (_, Some(d)) => Ok(d.clone()),
                 (Err(e), None) => Err(e.clone()),
-                (Ok(_), None) => Err("预取未拿到".to_string()),
+                (Ok(_), None) => Err(PREFETCH_MISS.to_string()),
             };
             with(|c| c.inflight.remove(&k));
             let _ = tx.send(Some(result));
