@@ -22,17 +22,20 @@ const APP_BASE: &str = "https://reading.snssdk.com/reading";
 const COMMENT_HOST: &str = "https://api5-normal-sinfonlinec.fqnovel.com";
 const COMMENT_BASE: &str = "https://api5-normal-sinfonlinec.fqnovel.com/novel/commentapi";
 const APP_UA: &str = "com.dragon.read";
-const REGISTER_URL: &str = "https://i.snssdk.com/service/2/device_register/?tt_data=a";
 
-const ANDROID_VERSIONS: [(&str, u32); 6] = [("9", 29), ("10", 30), ("11", 31), ("12", 32), ("13", 33), ("14", 34)];
-const DEVICE_MODELS: [&str; 21] = [
-    "RMX1931", "MI8", "Honor10", "P30", "V1921A", "Redmi Note 7", "Redmi K20 Pro", "MI 9", "Mi 10 Pro",
-    "SM-G9750", "Pixel 6", "HD1910", "M2011K2C", "LIO-AN00", "VOG-TL00", "PCLM10", "GM1900", "Pixel 7 Pro",
-    "Pixel 6a", "SM-N9760", "POCO F1",
-];
-const DEVICE_BRANDS: [&str; 12] = [
-    "realme", "Xiaomi", "Huawei", "OPPO", "vivo", "samsung", "OnePlus", "google", "Redmi", "HONOR", "motorola", "POCO",
-];
+// 2026-12 起正文接口只认新版签名（appsign），设备也要按新版画像注册，旧画像注册的设备拿到的是空包。
+// 以下画像与 Daniel4871695/- 的 fanqie_all.py 一致，签名里也带着版本号，改动要一起改
+const REGISTER_URL: &str = "https://log5-applog-lq.fqnovel.com/service/2/device_register/";
+const CONTENT_HOST: &str = "https://api5-normal-sinfonlinea.fqnovel.com";
+const V2_VERSION_NAME: &str = "6.1.7.32";
+const V2_VERSION_CODE: &str = "61732";
+const V2_CHANNEL: &str = "xiaomi_1967_64";
+const V2_BRAND: &str = "Xiaomi";
+const V2_MODEL: &str = "23127PN0CC";
+const V2_OS_VERSION: &str = "14";
+const V2_OS_API: u32 = 34;
+const V2_UA: &str = "com.dragon.read/61732 (Linux; U; Android 14; zh_CN; 23127PN0CC; Build/UKQ1.230804.001; \
+                     Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)";
 
 const TIMEOUT: u64 = 30;
 /// 正文请求间隔：单章接口实测 1 秒一章连续取没有被限流
@@ -51,6 +54,11 @@ pub struct Device {
     pub device_type: String,
     #[serde(default)]
     pub device_brand: String,
+    /// 注册时上报的身份标识，新版签名的请求参数里要原样带上
+    #[serde(default)]
+    pub cdid: String,
+    #[serde(default)]
+    pub openudid: String,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -101,61 +109,75 @@ fn uuid() -> String {
     format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
 }
 
-fn ipv6_unique_local() -> String {
-    let mut addr = format!("fd{}", rand_hex(2));
-    for _ in 0..7 {
-        addr.push(':');
-        addr.push_str(&rand_hex(4));
-    }
-    addr
-}
-
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-fn build_register_body() -> Value {
-    let mut rng = rand::thread_rng();
-    let (os_version, os_api) = ANDROID_VERSIONS[rng.gen_range(0..ANDROID_VERSIONS.len())];
-    let brand = DEVICE_BRANDS[rng.gen_range(0..DEVICE_BRANDS.len())];
-    let model = DEVICE_MODELS[rng.gen_range(0..DEVICE_MODELS.len())];
+/// 新版设备注册包体；req_id 同时要放进注册网址
+fn build_register_body(cdid: &str, openudid: &str, req_id: &str) -> Value {
     let gen_time = now_ms();
-    let rom_version = format!(
-        "coloros__{}.{:06}.{:08} release-keys",
-        rand_hex(4).to_uppercase(),
-        rng.gen_range(0..1_000_000u32),
-        rng.gen_range(0..100_000_000u32)
-    );
+    let oaid = uuid();
     json!({
         "magic_tag": "ss_app_log",
         "header": {
-            "display_name": "番茄免费小说", "aid": 1967, "channel": "43536163a",
-            "package": "com.dragon.read", "sdk_version": "3.7.0-rc.25-fanqie-xiaoshuo",
-            "sdk_target_version": 29, "git_hash": "711d1a7", "density_dpi": 240,
-            "display_density": "hdpi", "resolution": "720x1280", "language": "zh",
-            "timezone": 8, "access": "wifi", "not_request_sender": 0,
-            "carrier": "CHINA MOBILE", "mcc_mnc": "46000", "region": "CN",
-            "tz_name": "Asia/Shanghai", "tz_offset": 28800, "sim_region": "cn",
-            "sim_serial_number": [], "oaid_may_support": false,
-            "device_platform": "android",
-            "custom": { "host_bit": 32, "dragon_device_type": 0 },
-            "pre_installed_channel": "", "is_system_app": 0, "sdk_flavor": "china",
-            "guest_mode": 0, "os": "Android", "os_version": os_version, "os_api": os_api,
-            "device_model": model,
-            "device_brand": brand, "device_manufacturer": brand, "cpu_abi": "arm64-v8a",
-            "release_build": rand_hex(7), "cdid": uuid(),
-            "sig_hash": "a4a27c2633195374c15651ffc3c4a497", "openudid": rand_hex(20),
-            "clientudid": uuid(), "req_id": uuid(),
-            "rom": rand_hex(14).to_uppercase(), "rom_version": rom_version,
-            "apk_first_install_time": gen_time - rng.gen_range(0..365u64) * 86_400_000,
-            "ipv6_list": [
-                { "type": "client_anpi", "value": "::1" },
-                { "type": "client_anpi", "value": ipv6_unique_local() },
-                { "type": "client_anpi", "value": ipv6_unique_local() },
-            ],
+            "display_name": "番茄免费小说", "update_version_code": 61732, "manifest_version_code": 61732,
+            "app_version_minor": V2_VERSION_NAME, "aid": 1967, "channel": V2_CHANNEL,
+            "package": "com.dragon.read", "app_version": V2_VERSION_NAME, "version_code": 61732,
+            "os": "Android", "os_version": V2_OS_VERSION, "os_api": V2_OS_API,
+            "device_model": V2_MODEL, "device_brand": V2_BRAND, "device_manufacturer": V2_BRAND,
+            "cpu_abi": "arm64-v8a", "language": "zh", "timezone": 8, "access": "wifi", "region": "CN",
+            "tz_name": "Asia/Shanghai", "tz_offset": 28800,
+            "cdid": cdid, "openudid": openudid, "clientudid": uuid(),
+            "ipv6_list": [], "sim_serial_number": [],
+            "oaid": {
+                "req_id": oaid, "hw_id_version_code": "0", "take_ms": "6", "is_track_limited": "false",
+                "query_times": "1", "id": oaid, "time": (gen_time - 200).to_string(),
+            },
+            "oaid_may_support": true, "req_id": req_id, "device_platform": "android",
+            "guest_mode": 0, "is_system_app": 0, "sdk_flavor": "china", "device_id": "0", "install_id": "0",
         },
         "_gen_time": gen_time,
     })
+}
+
+/// 新版签名请求的公共参数，顺序参与签名
+fn content_pairs(device: &Device, extra: &[(&str, String)]) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = [
+        ("iid", device.install_id.as_str()),
+        ("device_id", &device.device_id),
+        ("ac", "wifi"),
+        ("channel", V2_CHANNEL),
+        ("aid", AID),
+        ("app_name", "novelapp"),
+        ("cdid", &device.cdid),
+        ("version_code", V2_VERSION_CODE),
+        ("version_name", V2_VERSION_NAME),
+        ("device_platform", "android"),
+        ("os", "android"),
+        ("ssmix", "a"),
+        ("device_type", V2_MODEL),
+        ("device_brand", V2_BRAND),
+        ("language", "zh"),
+        ("os_api", "34"),
+        ("os_version", V2_OS_VERSION),
+        ("manifest_version_code", V2_VERSION_CODE),
+        ("resolution", "1200*2670"),
+        ("dpi", "460"),
+        ("update_version_code", V2_VERSION_CODE),
+        ("host_abi", "arm64-v8a"),
+        ("dragon_device_type", "phone"),
+        ("pv_player", V2_VERSION_CODE),
+        ("compliance_status", "0"),
+        ("need_personal_recommend", "1"),
+        ("player_so_load", "1"),
+        ("is_android_pad_screen", "0"),
+        ("openudid", &device.openudid),
+    ]
+    .iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect();
+    pairs.extend(extra.iter().map(|(k, v)| (k.to_string(), v.clone())));
+    pairs
 }
 
 /// 公共查询参数；extra 里与默认同名的键原位覆盖（与原 JS 对象展开顺序一致）
@@ -192,14 +214,6 @@ fn build_query(device: &Device, extra: &[(&str, String)]) -> String {
         }
     }
     form_encode(&params)
-}
-
-/// 设备号转 16 字节大端十六进制后按字节反转
-fn reverse_hex(device_id: &str) -> R<String> {
-    let n: u128 = device_id.parse().map_err(|_| format!("设备号不是数字：{device_id}"))?;
-    let be = format!("{n:032x}");
-    let bytes = hex::decode(&be).map_err(|e| e.to_string())?;
-    Ok(hex::encode(bytes.iter().rev().copied().collect::<Vec<u8>>()))
 }
 
 // ------------------------------------------------------------------ 正文解析
@@ -354,6 +368,32 @@ fn parse_json(body: &[u8]) -> R<Value> {
     serde_json::from_slice(body).map_err(|e| format!("响应不是有效 JSON：{e}"))
 }
 
+/// 按新版签名发请求。base 形如 https://host/reading，path 以 / 开头；body 为 Some 时是 POST
+async fn v2_send(
+    base: &str,
+    path: &str,
+    device: &Device,
+    extra: &[(&str, String)],
+    body: Option<Vec<u8>>,
+    timeout: u64,
+) -> R<util::Resp> {
+    let signed = crate::appsign::sign(&content_pairs(device, extra), &device.device_id, V2_VERSION_NAME, body.as_deref());
+    let url = format!("{base}{path}?{}", signed.query);
+    let now = now_ms();
+    let mut req = Req::get(&url)
+        .header("User-Agent", V2_UA)
+        .header("x-ss-dp", AID)
+        .header("lc", "101")
+        .header("Cookie", format!("store-region=; store-region-src=; install_id={}; ttreq=", device.install_id))
+        .headers(signed.headers)
+        .header("x-reading-request", format!("{now}-{}", rand::thread_rng().gen_range(0..i32::MAX)))
+        .timeout(timeout);
+    if let Some(b) = body {
+        req = req.post(b);
+    }
+    req.send().await
+}
+
 // ------------------------------------------------------------------ 客户端
 impl AppApi {
     pub fn new() -> Self {
@@ -364,7 +404,8 @@ impl AppApi {
     fn load_cache(st: &mut State) -> bool {
         let Ok(text) = std::fs::read_to_string(cache_path()) else { return false };
         let Ok(data) = serde_json::from_str::<DeviceCache>(&text) else { return false };
-        if data.device.device_id.is_empty() || data.device.install_id.is_empty() {
+        // 没有 cdid 的是旧画像注册的设备，新版签名用不了，丢掉重新注册
+        if data.device.device_id.is_empty() || data.device.install_id.is_empty() || data.device.cdid.is_empty() {
             return false;
         }
         st.device = Some(data.device);
@@ -395,12 +436,21 @@ impl AppApi {
 
     // ----- 注册
     async fn register_device(st: &mut State) -> R<Device> {
-        let body = build_register_body();
+        let (cdid, openudid, req_id) = (uuid(), rand_hex(16), uuid());
+        let body = build_register_body(&cdid, &openudid, &req_id);
         let plain = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
         let encrypted = tt_encrypt(&plain)?;
-        let res = Req::get(REGISTER_URL)
-            .header("User-Agent", "okhttp/4.10.0")
-            .header("Content-Type", "application/octet-stream; tt-data=a")
+        let stub = crate::crypto::md5_hex(&encrypted).to_uppercase();
+        let url = format!("{REGISTER_URL}?req_id={req_id}&tt_data=a");
+        let res = Req::get(&url)
+            .header("User-Agent", V2_UA)
+            .header("Content-Type", "application/octet-stream;tt-data=a")
+            .header("log-encode-type", "gzip")
+            .header("sdk-version", "2")
+            .header("passport-sdk-version", "5051452")
+            .header("x-vc-bdturing-sdk-version", "4.0.3.cn")
+            .header("x-ss-dp", AID)
+            .header("X-SS-STUB", stub)
             .post(encrypted)
             .timeout(TIMEOUT)
             .send()
@@ -413,32 +463,24 @@ impl AppApi {
         Ok(Device {
             device_id: str_of(&payload["device_id_str"]),
             install_id: str_of(&payload["install_id_str"]),
-            device_type: str_of(&body["header"]["device_model"]),
-            device_brand: str_of(&body["header"]["device_brand"]),
+            device_type: V2_MODEL.into(),
+            device_brand: V2_BRAND.into(),
+            cdid,
+            openudid,
         })
     }
 
     async fn register_key(st: &mut State) -> R<()> {
         let device = st.device.clone().ok_or("尚未注册设备")?;
-        let url = format!("{APP_BASE}/crypt/registerkey?{}", build_query(&device, &[]));
-        const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        let iv: Vec<u8> = {
-            let mut rng = rand::thread_rng();
-            (0..16).map(|_| CHARS[rng.gen_range(0..CHARS.len())]).collect()
-        };
-        let data: Vec<u8> = hex::decode(reverse_hex(&device.device_id)?).map_err(|e| e.to_string())?[..8].to_vec();
+        let device_id: u64 = device.device_id.parse().map_err(|_| format!("设备号不是数字：{}", device.device_id))?;
+        let iv = rand_hex(16).into_bytes();
+        let mut plain = device_id.to_le_bytes().to_vec();
+        plain.extend_from_slice(&0u64.to_le_bytes()); // user_id，匿名为 0
         let mut content = iv.clone();
-        content.extend(aes_cbc_encrypt(&SHARED_KEY, &iv, &data)?);
-        let body = serde_json::to_vec(&json!({ "content": base64_encode(&content) })).map_err(|e| e.to_string())?;
-        let res = Req::get(&url)
-            .headers(sign_request(&url, Some(&body)))
-            .header("User-Agent", APP_UA)
-            .header("Accept", "*/*")
-            .header("Content-Type", "application/json; charset=utf-8")
-            .post(body)
-            .timeout(TIMEOUT)
-            .send()
-            .await?;
+        content.extend(aes_cbc_encrypt(&SHARED_KEY, &iv, &plain)?);
+        let body = serde_json::to_vec(&json!({ "content": base64_encode(&content), "keyver": 0 }))
+            .map_err(|e| e.to_string())?;
+        let res = v2_send(APP_BASE, "/crypt/registerkey", &device, &[], Some(body), TIMEOUT).await?;
         let payload = parse_json(&res.body)?;
         let data_obj = &payload["data"];
         if !truthy(&data_obj["key"]) {
@@ -520,8 +562,8 @@ impl AppApi {
             .await
     }
 
-    /// 逐章取正文。批量接口 reader/batch_full 自 2026-12 起对所有设备都返回 code 110，
-    /// 单章接口 reader/full/v 照常可用，同一台设备、同一把密钥
+    /// 逐章取正文。批量接口 reader/batch_full 自 2026-12 起对所有设备都返回 code 110；
+    /// 单章接口 reader/full/v 自 2026-12-11 起只认新版签名（appsign），旧签名返回 200 空包
     async fn fetch_batch(&self, item_ids: &[String], book_id: &str) -> R<HashMap<String, String>> {
         let rd = self.ready().await?;
         let mut result = HashMap::new();
@@ -553,17 +595,11 @@ impl AppApi {
     /// 取一章：Ok(None) 是这章没有正文（如未购买），Ok(Some(Err)) 是密钥解不开
     async fn fetch_one(&self, rd: &Ready, item_id: &str, book_id: &str) -> R<Option<Result<String, ()>>> {
         self.throttle().await;
-        let url = format!(
-            "{APP_BASE}/reader/full/v?{}",
-            build_query(
-                &rd.device,
-                &[
-                    ("book_id", if book_id.is_empty() { "0".into() } else { book_id.to_string() }),
-                    ("item_id", item_id.to_string()),
-                ],
-            )
-        );
-        let res = self.signed_get(&url, TIMEOUT).await;
+        let extra = [
+            ("book_id", if book_id.is_empty() { "0".into() } else { book_id.to_string() }),
+            ("item_id", item_id.to_string()),
+        ];
+        let res = v2_send(&format!("{CONTENT_HOST}/reading"), "/reader/full/v", &rd.device, &extra, None, TIMEOUT).await;
         *self.last_request.lock().unwrap() = Some(Instant::now());
         let res = res?;
         if res.status != 200 {

@@ -3,6 +3,7 @@
 mod account;
 mod applog;
 mod appapi;
+mod appsign;
 mod bosskey;
 mod chapters;
 mod crypto;
